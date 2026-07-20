@@ -95,6 +95,34 @@
       font-size: 13px;
     }
 
+    .back-home {
+      display: inline-flex;
+      align-items: center;
+      gap: 7px;
+      min-height: 34px;
+      margin: 0 0 18px;
+      padding: 5px 9px;
+      border: 1px solid #bec8d4;
+      border-radius: 6px;
+      background: white;
+      color: var(--text);
+      text-decoration: none;
+      font-size: 13px;
+      font-weight: 750;
+    }
+
+    .back-home:hover,
+    .back-home:focus-visible {
+      border-color: var(--accent);
+      background: var(--accent-soft);
+      color: var(--accent);
+    }
+
+    .back-home-arrow {
+      font-size: 17px;
+      line-height: 1;
+    }
+
     nav a {
       display: block;
       padding: 6px 0;
@@ -1133,6 +1161,10 @@
         position: sticky;
         top: 0;
         z-index: 20;
+        display: grid;
+        grid-template-columns: auto minmax(0, 1fr);
+        align-items: center;
+        gap: 8px;
         height: auto;
         overflow: hidden;
         padding: 9px 12px;
@@ -1141,6 +1173,14 @@
         background: rgba(251, 252, 254, 0.97);
       }
       .aside-title, aside p { display: none; }
+      .back-home {
+        min-width: 36px;
+        min-height: 36px;
+        justify-content: center;
+        margin: 0;
+        padding: 5px;
+      }
+      .back-home-label { display: none; }
       nav {
         display: flex;
         gap: 6px;
@@ -1252,6 +1292,7 @@
   <a class="skip-link" href="#content">跳到正文</a>
   <div class="layout">
     <aside>
+      <a class="back-home" href="https://www.densecollections.top/" aria-label="返回博客首页" title="返回博客首页"><span class="back-home-arrow" aria-hidden="true">&larr;</span><span class="back-home-label">返回博客</span></a>
       <div class="aside-title">GEMM 工程教程</div>
       <p>主线：先把 BF16 GEMM 优化清楚，再迁移到 FP8。</p>
       <nav aria-label="章节目录">
