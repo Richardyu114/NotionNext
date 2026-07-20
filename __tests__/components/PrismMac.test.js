@@ -3,6 +3,8 @@ import PrismMac from '@/components/PrismMac'
 
 const mockLoadExternalResource = jest.fn()
 const mockContentLoaded = jest.fn()
+const mockMermaidInitialize = jest.fn()
+const mockMermaidRun = jest.fn()
 
 jest.mock('next/navigation', () => ({
   usePathname: () => '/technology/test-post'
@@ -42,10 +44,16 @@ describe('PrismMac', () => {
     `
     window.mermaid = undefined
     mockContentLoaded.mockReset()
+    mockMermaidInitialize.mockReset()
+    mockMermaidRun.mockReset().mockResolvedValue(undefined)
     mockLoadExternalResource.mockReset()
     mockLoadExternalResource.mockImplementation(url => {
       if (url === '/mermaid.js') {
-        window.mermaid = { contentLoaded: mockContentLoaded }
+        window.mermaid = {
+          contentLoaded: mockContentLoaded,
+          initialize: mockMermaidInitialize,
+          run: mockMermaidRun
+        }
       }
       return Promise.resolve(url)
     })
@@ -64,10 +72,12 @@ describe('PrismMac', () => {
       `
     })
 
-    await waitFor(() => expect(mockContentLoaded).toHaveBeenCalledTimes(1))
-    expect(document.querySelector('.mermaid')).toHaveTextContent(
-      'flowchart TD A-->B'
-    )
+    await waitFor(() => expect(mockMermaidRun).toHaveBeenCalledTimes(1))
+    const chart = document.querySelector('.mermaid')
+    expect(chart).toHaveTextContent('flowchart TD A-->B')
+    expect(mockMermaidInitialize).toHaveBeenCalledWith({ startOnLoad: false })
+    expect(mockMermaidRun).toHaveBeenCalledWith({ nodes: [chart] })
+    expect(mockContentLoaded).not.toHaveBeenCalled()
     expect(mockLoadExternalResource).toHaveBeenCalledWith('/mermaid.js', 'js')
   })
 })

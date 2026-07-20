@@ -314,13 +314,25 @@ const renderMermaid = mermaidCDN => {
   loadExternalResource(mermaidCDN, 'js')
     .then(() => {
       setTimeout(() => {
-        try {
+        const render = async () => {
           const mermaid = window.mermaid
           if (!mermaid) return
-          mermaid?.contentLoaded()
-        } catch (err) {
-          console.warn('[PrismMac] mermaid render failed:', err)
+          const nodes = Array.from(
+            document.querySelectorAll('.mermaid:not([data-processed="true"])')
+          )
+          if (nodes.length === 0) return
+
+          if (typeof mermaid.run === 'function') {
+            mermaid.initialize?.({ startOnLoad: false })
+            await mermaid.run({ nodes })
+          } else {
+            mermaid.contentLoaded?.()
+          }
         }
+
+        render().catch(err => {
+          console.warn('[PrismMac] mermaid render failed:', err)
+        })
       }, 60)
     })
     .catch(err => {
