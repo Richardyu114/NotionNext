@@ -40,63 +40,100 @@ const PrismMac = () => {
 
   useEffect(() => {
     let isDisposed = false
+    let isInitialized = false
+    let articleObserver = null
     let stopLineNumbers = () => {}
 
-    const article = getNotionArticle()
-    if (!article) return
-    const hasCodeBlocks = Boolean(article.querySelector('pre.notion-code'))
-    if (!hasCodeBlocks) return
+    const initializeCodeBlocks = () => {
+      if (isDisposed || isInitialized) return false
 
-    if (codeMacBar || codeCollapse) {
-      loadExternalResource('/css/prism-mac-style.css', 'css')
+      const article = getNotionArticle()
+      const hasCodeBlocks = Boolean(article?.querySelector('pre.notion-code'))
+      if (!hasCodeBlocks) return false
+
+      isInitialized = true
+      articleObserver?.disconnect()
+
+      if (codeMacBar || codeCollapse) {
+        loadExternalResource('/css/prism-mac-style.css', 'css')
+      }
+      loadPrismThemeCSS(
+        isDarkMode,
+        prismThemeSwitch,
+        prismThemeDarkPath,
+        prismThemeLightPath,
+        prismThemePrefixPath
+      )
+
+      // Mermaid is independent of Prism highlighting. Start it immediately so
+      // a Prism CDN failure cannot leave valid diagrams as empty containers.
+      renderMermaid(mermaidCDN)
+
+      loadExternalResource(prismjsAutoLoader, 'js')
+        .then(() => {
+          if (isDisposed) return
+          try {
+            if (typeof window !== 'undefined' && !window.Prism) {
+              window.Prism = Prism
+            }
+            if (window?.Prism?.plugins?.autoloader) {
+              window.Prism.plugins.autoloader.languages_path = prismjsPath
+            }
+
+            const dispose = renderPrismMac(codeLineNumbers, codeMacBar)
+            stopLineNumbers = typeof dispose === 'function' ? dispose : () => {}
+            renderCollapseCode(codeCollapse, codeCollapseExpandDefault)
+          } catch (err) {
+            console.warn('[PrismMac] render failed:', err)
+          }
+        })
+        .catch(err => {
+          console.warn('[PrismMac] prism autoloader load failed:', err)
+        })
+
+      return true
     }
-    // 加载prism样式
-    loadPrismThemeCSS(
-      isDarkMode,
-      prismThemeSwitch,
-      prismThemeDarkPath,
-      prismThemeLightPath,
-      prismThemePrefixPath
-    )
-    // 折叠代码
-    loadExternalResource(prismjsAutoLoader, 'js')
-      .then(() => {
-        if (isDisposed) return
-        try {
-          if (typeof window !== 'undefined' && !window.Prism) {
-            window.Prism = Prism
-          }
-          if (window?.Prism?.plugins?.autoloader) {
-            window.Prism.plugins.autoloader.languages_path = prismjsPath
-          }
 
-          const dispose = renderPrismMac(codeLineNumbers, codeMacBar)
-          stopLineNumbers = typeof dispose === 'function' ? dispose : () => {}
-          renderMermaid(mermaidCDN)
-          renderCollapseCode(codeCollapse, codeCollapseExpandDefault)
-        } catch (err) {
-          console.warn('[PrismMac] render failed:', err)
-        }
-      })
-      .catch(err => {
-        console.warn('[PrismMac] prism autoloader load failed:', err)
-      })
+    if (!initializeCodeBlocks()) {
+      // NotionRenderer may populate the article after this effect has run.
+      // Observe until the first code block appears, then initialize exactly once.
+      articleObserver = new MutationObserver(initializeCodeBlocks)
+      articleObserver.observe(document.body, { childList: true, subtree: true })
+      initializeCodeBlocks()
+    }
 
     return () => {
       isDisposed = true
+      articleObserver?.disconnect()
       try {
         stopLineNumbers()
       } catch (e) {
         /* ignore */
       }
     }
-  }, [pathname, isDarkMode])
+  }, [
+    pathname,
+    isDarkMode,
+    codeMacBar,
+    prismjsAutoLoader,
+    prismjsPath,
+    prismThemeSwitch,
+    prismThemeDarkPath,
+    prismThemeLightPath,
+    prismThemePrefixPath,
+    mermaidCDN,
+    codeLineNumbers,
+    codeCollapse,
+    codeCollapseExpandDefault
+  ])
 
   return <></>
 }
 
 const getNotionArticle = () => {
-  const inArticleWrapper = document.querySelector('#article-wrapper #notion-article')
+  const inArticleWrapper = document.querySelector(
+    '#article-wrapper #notion-article'
+  )
   if (inArticleWrapper) return inArticleWrapper
 
   const candidates = Array.from(document.querySelectorAll('#notion-article'))
@@ -104,8 +141,12 @@ const getNotionArticle = () => {
 
   // 多主题并存时可能有多个 notion-article，优先选择正文内容更完整的节点
   const score = el => {
-    const codeCount = el.querySelectorAll('pre.notion-code, .code-toolbar').length
-    const blockCount = el.querySelectorAll('.notion, .notion-page, .notion-text').length
+    const codeCount = el.querySelectorAll(
+      'pre.notion-code, .code-toolbar'
+    ).length
+    const blockCount = el.querySelectorAll(
+      '.notion, .notion-page, .notion-text'
+    ).length
     return codeCount * 10 + blockCount
   }
 
