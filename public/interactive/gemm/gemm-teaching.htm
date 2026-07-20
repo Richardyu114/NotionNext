@@ -98,7 +98,6 @@
     .back-home {
       display: inline-flex;
       align-items: center;
-      gap: 7px;
       min-height: 34px;
       margin: 0 0 18px;
       padding: 5px 9px;
@@ -116,11 +115,6 @@
       border-color: var(--accent);
       background: var(--accent-soft);
       color: var(--accent);
-    }
-
-    .back-home-arrow {
-      font-size: 17px;
-      line-height: 1;
     }
 
     nav a {
@@ -1174,13 +1168,11 @@
       }
       .aside-title, aside p { display: none; }
       .back-home {
-        min-width: 36px;
         min-height: 36px;
         justify-content: center;
         margin: 0;
-        padding: 5px;
+        padding: 5px 10px;
       }
-      .back-home-label { display: none; }
       nav {
         display: flex;
         gap: 6px;
@@ -1292,7 +1284,7 @@
   <a class="skip-link" href="#content">跳到正文</a>
   <div class="layout">
     <aside>
-      <a class="back-home" href="https://www.densecollections.top/" aria-label="返回博客首页" title="返回博客首页"><span class="back-home-arrow" aria-hidden="true">&larr;</span><span class="back-home-label">返回博客</span></a>
+      <a class="back-home" href="https://www.densecollections.top/" aria-label="返回自拙集首页" title="返回自拙集首页">自拙集</a>
       <div class="aside-title">GEMM 工程教程</div>
       <p>主线：先把 BF16 GEMM 优化清楚，再迁移到 FP8。</p>
       <nav aria-label="章节目录">
