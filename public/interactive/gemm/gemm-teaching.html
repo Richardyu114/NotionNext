@@ -1,0 +1,3873 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>GEMM 工程教程：从三重循环到 BF16 / FP8 Tensor Core</title>
+  <style>
+    :root {
+      color-scheme: light;
+      --bg: #f4f6f8;
+      --surface: #ffffff;
+      --surface-2: #f9fafb;
+      --text: #151f2c;
+      --muted: #5b6675;
+      --line: #d8dee8;
+      --accent: #0f766e;
+      --accent-2: #2563eb;
+      --accent-soft: #e7f5f2;
+      --blue-soft: #eaf2ff;
+      --warn: #9a3412;
+      --warn-soft: #fff4e8;
+      --code-bg: #111827;
+      --code-text: #e5e7eb;
+    }
+
+    * { box-sizing: border-box; }
+
+    html {
+      scroll-behavior: auto;
+      scroll-padding-top: 24px;
+    }
+
+    body {
+      margin: 0;
+      font-family: ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      line-height: 1.72;
+    }
+
+    a {
+      color: #1d4ed8;
+      text-decoration-thickness: 1px;
+      text-underline-offset: 3px;
+    }
+
+    a:focus-visible {
+      outline: 3px solid #93c5fd;
+      outline-offset: 3px;
+      border-radius: 4px;
+    }
+
+    .skip-link {
+      position: fixed;
+      top: 10px;
+      left: 10px;
+      z-index: 100;
+      transform: translateY(-160%);
+      padding: 8px 12px;
+      border-radius: 6px;
+      background: var(--text);
+      color: white;
+      text-decoration: none;
+    }
+
+    .skip-link:focus { transform: translateY(0); }
+
+    .layout {
+      display: grid;
+      grid-template-columns: 286px minmax(0, 1fr);
+      min-height: 100vh;
+    }
+
+    aside {
+      position: sticky;
+      top: 0;
+      height: 100vh;
+      overflow: auto;
+      padding: 26px 20px;
+      border-right: 1px solid var(--line);
+      background: #fbfcfe;
+    }
+
+    .aside-title {
+      margin: 0 0 8px;
+      font-size: 17px;
+      line-height: 1.35;
+      letter-spacing: 0;
+      font-weight: 800;
+    }
+
+    aside p {
+      margin: 0 0 18px;
+      color: var(--muted);
+      font-size: 13px;
+    }
+
+    nav a {
+      display: block;
+      padding: 6px 0;
+      color: var(--muted);
+      text-decoration: none;
+      font-size: 14px;
+    }
+
+    nav a:hover,
+    nav a:focus-visible { color: var(--accent); }
+
+    main {
+      width: 100%;
+      max-width: 1080px;
+      min-width: 0;
+      min-height: 100vh;
+      margin: 0 auto;
+      padding: 42px 52px 78px;
+      background: var(--surface);
+    }
+
+    header {
+      margin-bottom: 0;
+      padding-bottom: 32px;
+      border-bottom: 1px solid var(--line);
+    }
+
+    h1 {
+      margin: 0 0 12px;
+      max-width: 900px;
+      font-size: 38px;
+      line-height: 1.16;
+      letter-spacing: 0;
+    }
+
+    .lead {
+      max-width: 860px;
+      margin: 0;
+      color: var(--muted);
+      font-size: 17px;
+    }
+
+    section {
+      margin: 0;
+      padding: 34px 0;
+      border-top: 1px solid var(--line);
+      scroll-margin-top: 24px;
+    }
+
+    header + section { border-top: 0; }
+
+    h2 {
+      margin: 0 0 14px;
+      font-size: 24px;
+      line-height: 1.3;
+      letter-spacing: 0;
+    }
+
+    h3 {
+      margin: 24px 0 10px;
+      font-size: 17px;
+      line-height: 1.4;
+      letter-spacing: 0;
+    }
+
+    h4 {
+      margin: 22px 0 9px;
+      font-size: 15px;
+      line-height: 1.45;
+      letter-spacing: 0;
+    }
+
+    h5 {
+      margin: 19px 0 8px;
+      color: #374151;
+      font-size: 14px;
+      line-height: 1.45;
+      letter-spacing: 0;
+    }
+
+    h2, h3, h4, h5 { scroll-margin-top: 24px; }
+
+    p { margin: 10px 0; }
+
+    section > p,
+    section > ul,
+    section > ol { max-width: 880px; }
+
+    ul, ol { padding-left: 22px; }
+    li { margin: 7px 0; }
+
+    code {
+      padding: 2px 5px;
+      border-radius: 5px;
+      background: #e9edf4;
+      color: #111827;
+      font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+      font-size: 0.92em;
+    }
+
+    pre {
+      margin: 15px 0;
+      max-width: 100%;
+      contain: paint;
+      overflow-x: auto;
+      padding: 16px;
+      border-radius: 8px;
+      background: var(--code-bg);
+      color: var(--code-text);
+      font-size: 14px;
+      line-height: 1.55;
+    }
+
+    pre code {
+      display: block;
+      min-width: 100%;
+      width: max-content;
+      padding: 0;
+      background: transparent;
+      color: inherit;
+    }
+
+    .code-label {
+      display: inline-flex;
+      align-items: center;
+      width: fit-content;
+      margin: 12px 0 -6px;
+      padding: 3px 8px;
+      border: 1px solid #c7d2fe;
+      border-radius: 6px;
+      background: #eef2ff;
+      color: #3730a3;
+      font-size: 12px;
+      font-weight: 750;
+    }
+
+    .code-disclosure {
+      margin: 18px 0;
+      border: 1px solid var(--line);
+      border-radius: 8px;
+      background: #fbfcfd;
+    }
+
+    .code-disclosure summary {
+      padding: 13px 15px;
+      color: #374151;
+      cursor: pointer;
+      font-weight: 750;
+    }
+
+    .code-disclosure summary::marker { color: var(--accent); }
+
+    .code-disclosure summary:focus-visible {
+      outline: 3px solid #93c5fd;
+      outline-offset: -3px;
+      border-radius: 7px;
+    }
+
+    .code-disclosure[open] summary {
+      border-bottom: 1px solid var(--line);
+    }
+
+    .code-disclosure-body { padding: 0 14px 14px; }
+
+    .code-disclosure-body pre { margin-bottom: 0; }
+
+    .source-ref {
+      margin: -5px 0 16px;
+      color: var(--muted);
+      font-size: 12px;
+    }
+
+    .table-scroll {
+      max-width: 100%;
+      overflow-x: auto;
+      -webkit-overflow-scrolling: touch;
+    }
+
+    .table-scroll table { margin: 16px 0; }
+
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      margin: 16px 0;
+      font-size: 14px;
+    }
+
+    th, td {
+      padding: 10px 12px;
+      border: 1px solid var(--line);
+      text-align: left;
+      vertical-align: top;
+    }
+
+    th { background: #edf2f7; }
+
+    tbody tr:nth-child(even) td { background: #fbfcfd; }
+
+    .reader-guide th:first-child,
+    .reader-guide td:first-child {
+      width: 150px;
+      font-weight: 750;
+      color: var(--accent);
+    }
+
+    .path-table {
+      table-layout: fixed;
+    }
+
+    .path-table th:nth-child(1),
+    .path-table td:nth-child(1) {
+      width: 22%;
+    }
+
+    .path-table th:nth-child(2),
+    .path-table td:nth-child(2) {
+      width: 40%;
+    }
+
+    .path-table code {
+      white-space: normal;
+      overflow-wrap: anywhere;
+      word-break: break-word;
+      line-height: 1.55;
+    }
+
+    .pill-row {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+      margin: 16px 0;
+    }
+
+    .pill {
+      padding: 5px 10px;
+      border: 1px solid #b7d9d4;
+      border-radius: 999px;
+      background: var(--accent-soft);
+      color: #115e59;
+      font-size: 13px;
+      font-weight: 650;
+    }
+
+    .note, .warn, .blue {
+      margin: 16px 0;
+      padding: 14px 16px;
+      border-radius: 7px;
+      border-left: 4px solid var(--accent);
+      background: var(--accent-soft);
+      color: #164e48;
+    }
+
+    .warn {
+      border-left-color: var(--warn);
+      background: var(--warn-soft);
+      color: var(--warn);
+    }
+
+    .blue {
+      border-left-color: var(--accent-2);
+      background: var(--blue-soft);
+      color: #1d4ed8;
+    }
+
+    .step {
+      margin: 18px 0;
+      padding: 16px;
+      border: 1px solid var(--line);
+      border-radius: 8px;
+      background: var(--surface-2);
+    }
+
+    .step-title {
+      display: flex;
+      gap: 10px;
+      align-items: baseline;
+      margin-bottom: 8px;
+      font-weight: 750;
+    }
+
+    .num {
+      display: inline-grid;
+      place-items: center;
+      width: 26px;
+      height: 26px;
+      border-radius: 50%;
+      background: var(--accent);
+      color: white;
+      font-size: 13px;
+      flex: none;
+    }
+
+    .compare {
+      display: grid;
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      gap: 12px;
+      margin: 16px 0;
+    }
+
+    .card {
+      padding: 14px;
+      border: 1px solid var(--line);
+      border-radius: 8px;
+      background: #fbfcfd;
+    }
+
+    .card strong {
+      display: block;
+      margin-bottom: 4px;
+      color: var(--accent);
+    }
+
+    .flow {
+      display: grid;
+      grid-template-columns: repeat(5, minmax(0, 1fr));
+      gap: 8px;
+      margin: 16px 0;
+    }
+
+    .flow div {
+      min-height: 54px;
+      display: grid;
+      place-items: center;
+      padding: 8px;
+      border-radius: 8px;
+      background: #edf2f7;
+      border: 1px solid var(--line);
+      text-align: center;
+      font-size: 13px;
+      font-weight: 650;
+    }
+
+    .flow .hot {
+      background: var(--accent-soft);
+      border-color: #a8d8d1;
+      color: #0f766e;
+    }
+
+    .two-col {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 14px;
+      margin: 16px 0;
+    }
+
+    .mini-title {
+      margin-bottom: 6px;
+      color: var(--accent);
+      font-weight: 750;
+    }
+
+    .formula {
+      margin: 14px 0;
+      padding: 12px 14px;
+      border-radius: 7px;
+      background: #f0f7f6;
+      border: 1px solid #b7d9d4;
+      font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+      font-size: 14px;
+      color: #134e4a;
+    }
+
+    .memory-map {
+      display: grid;
+      grid-template-columns: 1fr 1fr 1fr;
+      gap: 10px;
+      margin: 16px 0;
+    }
+
+    .memory-map div {
+      padding: 12px;
+      border: 1px solid var(--line);
+      border-radius: 8px;
+      background: #fbfcfd;
+      min-height: 92px;
+    }
+
+    .memory-map strong {
+      display: block;
+      margin-bottom: 5px;
+      color: var(--accent);
+    }
+
+    .diagram {
+      margin: 16px 0;
+      padding: 14px;
+      border: 1px solid var(--line);
+      border-radius: 8px;
+      background: #fbfcfd;
+    }
+
+    .diagram-title {
+      margin-bottom: 10px;
+      color: var(--accent);
+      font-weight: 750;
+    }
+
+    .timeline-grid {
+      display: grid;
+      grid-template-columns: 108px repeat(4, minmax(82px, 1fr));
+      gap: 6px;
+      align-items: center;
+      font-size: 13px;
+    }
+
+    .timeline-label {
+      color: var(--muted);
+      font-weight: 700;
+    }
+
+    .timeline-cell {
+      min-height: 34px;
+      display: grid;
+      place-items: center;
+      border: 1px solid var(--line);
+      border-radius: 6px;
+      background: #edf2f7;
+      text-align: center;
+    }
+
+    .timeline-cell.hot {
+      background: var(--accent-soft);
+      border-color: #a8d8d1;
+      color: #0f766e;
+      font-weight: 750;
+    }
+
+    .bank-scroll {
+      max-width: 100%;
+      overflow-x: auto;
+      padding-bottom: 6px;
+      -webkit-overflow-scrolling: touch;
+    }
+
+    .bank-cycle {
+      display: grid;
+      grid-template-columns: repeat(8, minmax(72px, 1fr));
+      gap: 6px;
+      min-width: 680px;
+      margin: 12px 0;
+    }
+
+    .bank-word {
+      min-height: 48px;
+      display: grid;
+      place-items: center;
+      padding: 6px;
+      border: 1px solid var(--line);
+      border-radius: 6px;
+      background: #edf2f7;
+      text-align: center;
+      font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+      font-size: 12px;
+      line-height: 1.35;
+    }
+
+    .bank-word.cycle {
+      border-color: #93c5fd;
+      background: var(--blue-soft);
+      color: #1d4ed8;
+      font-weight: 750;
+    }
+
+    .gemm-bank-flow {
+      display: grid;
+      grid-template-columns: 1.1fr 34px 0.9fr 34px 1fr;
+      gap: 10px;
+      align-items: center;
+      min-width: 900px;
+      margin: 12px 0;
+    }
+
+    .gemm-op {
+      display: grid;
+      place-items: center;
+      color: var(--muted);
+      font-size: 26px;
+      font-weight: 750;
+    }
+
+    .gemm-tile {
+      border: 1px solid var(--line);
+      border-radius: 7px;
+      overflow: hidden;
+      background: white;
+    }
+
+    .gemm-tile-title {
+      padding: 8px 10px;
+      border-bottom: 1px solid var(--line);
+      background: #f5f7fa;
+      color: #374151;
+      font-size: 12px;
+      font-weight: 750;
+      text-align: center;
+    }
+
+    .gemm-tile-row {
+      display: grid;
+      grid-template-columns: 54px repeat(4, minmax(54px, 1fr));
+    }
+
+    .gemm-tile-row span {
+      min-height: 34px;
+      display: grid;
+      place-items: center;
+      padding: 4px;
+      border-right: 1px solid #e5e7eb;
+      border-bottom: 1px solid #e5e7eb;
+      font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+      font-size: 11px;
+      white-space: nowrap;
+    }
+
+    .gemm-tile-row:last-child span { border-bottom: 0; }
+    .gemm-tile-row span:last-child { border-right: 0; }
+
+    .gemm-tile-row .axis {
+      background: #f5f7fa;
+      color: var(--muted);
+      font-family: Inter, ui-sans-serif, system-ui, sans-serif;
+      font-weight: 700;
+    }
+
+    .gemm-tile-row .focus-a {
+      background: var(--warn-soft);
+      color: #9a3412;
+      font-weight: 750;
+    }
+
+    .gemm-tile-row .focus-b {
+      background: var(--blue-soft);
+      color: #1d4ed8;
+      font-weight: 750;
+    }
+
+    .gemm-tile-row .focus-c {
+      background: var(--accent-soft);
+      color: #0f766e;
+      font-weight: 750;
+    }
+
+    .bank-layout-pair {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 16px;
+      margin: 14px 0;
+    }
+
+    .bank-layout-panel {
+      min-width: 0;
+    }
+
+    .swizzle-matrix {
+      display: grid;
+      grid-template-columns: 42px repeat(8, 42px);
+      width: max-content;
+      gap: 3px;
+      margin-top: 8px;
+    }
+
+    .swizzle-cell {
+      width: 42px;
+      min-height: 34px;
+      display: grid;
+      place-items: center;
+      border: 1px solid var(--line);
+      border-radius: 4px;
+      background: #edf2f7;
+      color: #374151;
+      font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+      font-size: 11px;
+    }
+
+    .swizzle-cell.axis {
+      border-color: transparent;
+      background: transparent;
+      color: var(--muted);
+      font-family: Inter, ui-sans-serif, system-ui, sans-serif;
+      font-weight: 700;
+    }
+
+    .swizzle-cell.logical-k0 {
+      border-color: #fb923c;
+      background: var(--warn-soft);
+      color: #9a3412;
+      font-weight: 800;
+    }
+
+    .lane-map-grid {
+      display: grid;
+      grid-template-columns: repeat(8, minmax(76px, 1fr));
+      gap: 6px;
+      min-width: 720px;
+      margin-top: 10px;
+    }
+
+    .lane-map-cell {
+      min-height: 38px;
+      display: grid;
+      place-items: center;
+      padding: 5px;
+      border: 1px solid var(--line);
+      border-radius: 5px;
+      background: #edf2f7;
+      font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+      font-size: 11px;
+      font-weight: 750;
+      white-space: nowrap;
+    }
+
+    .lane-map-cell.conflict {
+      border-color: #fb923c;
+      background: var(--warn-soft);
+      color: #9a3412;
+    }
+
+    .lane-map-cell.ok {
+      border-color: #6ee7b7;
+      background: #ecfdf5;
+      color: #047857;
+    }
+
+    .bank-result {
+      display: grid;
+      grid-template-columns: 150px 1fr;
+      gap: 10px;
+      align-items: stretch;
+      margin: 12px 0;
+    }
+
+    .bank-result-label {
+      display: grid;
+      place-items: center;
+      padding: 10px;
+      border-radius: 6px;
+      background: #f5f7fa;
+      color: #374151;
+      text-align: center;
+      font-size: 12px;
+      font-weight: 750;
+    }
+
+    .bank-result-body {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 5px;
+      align-items: center;
+      padding: 9px;
+      border: 1px solid var(--line);
+      border-radius: 6px;
+      background: white;
+    }
+
+    .access-chip {
+      padding: 4px 7px;
+      border-radius: 5px;
+      font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+      font-size: 11px;
+      white-space: nowrap;
+    }
+
+    .access-chip.conflict {
+      background: var(--warn-soft);
+      color: #9a3412;
+    }
+
+    .access-chip.ok {
+      background: #ecfdf5;
+      color: #047857;
+    }
+
+    .alignment-levels {
+      display: grid;
+      grid-template-columns: repeat(4, minmax(0, 1fr));
+      gap: 10px;
+      margin: 16px 0;
+    }
+
+    .alignment-level {
+      min-height: 132px;
+      padding: 12px;
+      border: 1px solid var(--line);
+      border-radius: 7px;
+      background: #fbfcfd;
+    }
+
+    .alignment-level strong {
+      display: block;
+      margin-bottom: 7px;
+      color: var(--accent);
+    }
+
+    .alignment-level .value {
+      display: block;
+      margin-bottom: 7px;
+      color: #111827;
+      font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+      font-size: 18px;
+      font-weight: 800;
+    }
+
+    .transaction-case {
+      margin: 16px 0;
+      padding: 13px;
+      border: 1px solid var(--line);
+      border-radius: 7px;
+      background: #fbfcfd;
+    }
+
+    .transaction-case-title {
+      margin-bottom: 4px;
+      color: #374151;
+      font-weight: 800;
+    }
+
+    .transaction-case-meta {
+      margin-bottom: 10px;
+      color: var(--muted);
+      font-size: 13px;
+    }
+
+    .transaction-strip {
+      display: grid;
+      gap: 4px;
+      min-width: 880px;
+    }
+
+    .transaction-strip.count-16 {
+      grid-template-columns: repeat(16, minmax(48px, 1fr));
+    }
+
+    .transaction-strip.count-17 {
+      grid-template-columns: repeat(17, minmax(48px, 1fr));
+      min-width: 930px;
+    }
+
+    .transaction-cell {
+      min-height: 54px;
+      display: grid;
+      place-items: center;
+      padding: 5px 3px;
+      border: 1px solid #bfdbfe;
+      border-top-width: 4px;
+      border-radius: 5px;
+      background: var(--blue-soft);
+      color: #1d4ed8;
+      text-align: center;
+      font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+      font-size: 10px;
+      line-height: 1.25;
+    }
+
+    .transaction-cell.alt {
+      border-color: #99f6e4;
+      background: var(--accent-soft);
+      color: #0f766e;
+    }
+
+    .transaction-cell.partial {
+      border-color: #fb923c;
+      background: var(--warn-soft);
+      color: #9a3412;
+      font-weight: 800;
+    }
+
+    .transaction-summary {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+      margin-top: 10px;
+    }
+
+    .transaction-summary span {
+      padding: 5px 8px;
+      border-radius: 5px;
+      background: #edf2f7;
+      color: #374151;
+      font-size: 12px;
+      font-weight: 700;
+    }
+
+    .bank-hardware-pipeline {
+      display: grid;
+      grid-template-columns: 1fr 42px 1.1fr 42px 1.45fr;
+      gap: 10px;
+      align-items: stretch;
+      min-width: 940px;
+      margin: 12px 0;
+    }
+
+    .hardware-stage {
+      padding: 12px;
+      border: 1px solid var(--line);
+      border-radius: 7px;
+      background: white;
+    }
+
+    .hardware-stage-title {
+      margin-bottom: 9px;
+      color: #374151;
+      text-align: center;
+      font-size: 12px;
+      font-weight: 800;
+    }
+
+    .hardware-stage-note {
+      margin: 8px 0 0;
+      color: var(--muted);
+      text-align: center;
+      font-size: 11px;
+    }
+
+    .hardware-arrow {
+      display: grid;
+      place-items: center;
+      color: var(--accent);
+      font-size: 28px;
+      font-weight: 800;
+    }
+
+    .hardware-lanes {
+      display: grid;
+      grid-template-columns: repeat(4, minmax(0, 1fr));
+      gap: 5px;
+    }
+
+    .hardware-lane {
+      min-height: 36px;
+      display: grid;
+      place-items: center;
+      padding: 4px;
+      border: 1px solid #bfdbfe;
+      border-radius: 5px;
+      background: var(--blue-soft);
+      color: #1d4ed8;
+      font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+      font-size: 11px;
+      font-weight: 750;
+    }
+
+    .decoder-formula {
+      margin: 7px 0;
+      padding: 7px;
+      border-radius: 5px;
+      background: #f0f7f6;
+      color: #134e4a;
+      font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+      font-size: 11px;
+      line-height: 1.45;
+      text-align: center;
+    }
+
+    .bank-port-grid {
+      display: grid;
+      grid-template-columns: repeat(8, minmax(0, 1fr));
+      gap: 4px;
+    }
+
+    .bank-port {
+      min-height: 37px;
+      display: grid;
+      place-items: center;
+      padding: 3px;
+      border: 1px solid #99f6e4;
+      border-radius: 4px;
+      background: var(--accent-soft);
+      color: #0f766e;
+      font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+      font-size: 10px;
+      font-weight: 800;
+    }
+
+    .bank-array {
+      display: grid;
+      grid-template-columns: 70px repeat(8, minmax(72px, 1fr));
+      gap: 4px;
+      min-width: 720px;
+      margin: 12px 0;
+    }
+
+    .bank-array-cell {
+      min-height: 39px;
+      display: grid;
+      place-items: center;
+      padding: 5px;
+      border: 1px solid var(--line);
+      border-radius: 4px;
+      background: #edf2f7;
+      color: #374151;
+      text-align: center;
+      font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+      font-size: 11px;
+    }
+
+    .bank-array-cell.axis {
+      border-color: transparent;
+      background: transparent;
+      color: var(--muted);
+      font-family: Inter, ui-sans-serif, system-ui, sans-serif;
+      font-weight: 750;
+    }
+
+    .bank-array-cell.same-bank {
+      border-color: #fb923c;
+      background: var(--warn-soft);
+      color: #9a3412;
+      font-weight: 800;
+    }
+
+    .bank-scenarios {
+      display: grid;
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      gap: 12px;
+      margin: 14px 0;
+    }
+
+    .bank-scenario {
+      padding: 12px;
+      border: 1px solid var(--line);
+      border-radius: 7px;
+      background: #fbfcfd;
+    }
+
+    .bank-scenario-title {
+      margin-bottom: 8px;
+      font-weight: 800;
+    }
+
+    .bank-scenario-title.ok { color: #047857; }
+    .bank-scenario-title.conflict { color: #9a3412; }
+    .bank-scenario-title.broadcast { color: #1d4ed8; }
+
+    .bank-route {
+      display: grid;
+      grid-template-columns: 64px 24px 1fr;
+      gap: 5px;
+      align-items: center;
+      margin: 5px 0;
+      font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+      font-size: 11px;
+    }
+
+    .bank-route span:first-child,
+    .bank-route span:last-child {
+      padding: 5px;
+      border-radius: 4px;
+      background: #edf2f7;
+      text-align: center;
+    }
+
+    .bank-route .route-arrow {
+      color: var(--muted);
+      text-align: center;
+      font-weight: 800;
+    }
+
+    .api-stack {
+      display: grid;
+      gap: 12px;
+    }
+
+    .api-root {
+      width: min(100%, 460px);
+      margin: 0 auto;
+      padding: 11px 14px;
+      border: 1px solid #a8d8d1;
+      border-radius: 7px;
+      background: var(--accent-soft);
+      color: #0f766e;
+      text-align: center;
+      font-weight: 800;
+    }
+
+    .api-root span {
+      color: #115e59;
+      font-size: 12px;
+      font-weight: 650;
+    }
+
+    .api-branch-label {
+      color: var(--muted);
+      text-align: center;
+      font-size: 13px;
+      font-weight: 700;
+    }
+
+    .api-paths {
+      display: grid;
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      gap: 12px;
+    }
+
+    .api-path {
+      display: grid;
+      grid-template-rows: auto 24px auto;
+      min-width: 0;
+    }
+
+    .api-node {
+      display: grid;
+      place-items: center;
+      min-height: 72px;
+      padding: 10px;
+      border: 1px solid var(--line);
+      border-radius: 7px;
+      background: white;
+      text-align: center;
+      font-size: 13px;
+    }
+
+    .api-node strong {
+      display: block;
+      color: #374151;
+    }
+
+    .api-arrow {
+      display: grid;
+      place-items: center;
+      color: var(--accent);
+      font-weight: 800;
+    }
+
+    footer {
+      margin-top: 8px;
+      padding-top: 24px;
+      border-top: 1px solid var(--line);
+      color: var(--muted);
+      font-size: 13px;
+    }
+
+    @media (max-width: 880px) {
+      html { scroll-padding-top: 58px; }
+      .layout { display: block; }
+      aside {
+        position: sticky;
+        top: 0;
+        z-index: 20;
+        height: auto;
+        overflow: hidden;
+        padding: 9px 12px;
+        border-right: 0;
+        border-bottom: 1px solid var(--line);
+        background: rgba(251, 252, 254, 0.97);
+      }
+      .aside-title, aside p { display: none; }
+      nav {
+        display: flex;
+        gap: 6px;
+        max-width: 100%;
+        overflow-x: auto;
+        padding-bottom: 2px;
+        scrollbar-width: thin;
+        -webkit-overflow-scrolling: touch;
+      }
+      nav a {
+        flex: none;
+        padding: 5px 9px;
+        border: 1px solid var(--line);
+        border-radius: 6px;
+        background: white;
+        font-size: 12px;
+      }
+      main { padding: 28px 18px 56px; }
+      section { padding: 28px 0; }
+      table {
+        display: block;
+        max-width: 100%;
+        overflow-x: auto;
+        -webkit-overflow-scrolling: touch;
+      }
+      th, td {
+        overflow-wrap: anywhere;
+        word-break: break-word;
+      }
+      table code {
+        white-space: normal;
+        overflow-wrap: anywhere;
+        word-break: break-word;
+      }
+      .table-scroll table {
+        display: table;
+        min-width: 640px;
+      }
+      .comparison-scroll {
+        overflow: visible;
+      }
+      .comparison-scroll .comparison-table {
+        display: block;
+        min-width: 0;
+      }
+      .comparison-table thead { display: none; }
+      .comparison-table tbody {
+        display: grid;
+        gap: 12px;
+      }
+      .comparison-table tr {
+        display: grid;
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        border: 1px solid var(--line);
+      }
+      .comparison-table td {
+        display: block;
+        border: 0;
+        background: white !important;
+      }
+      .comparison-table td:first-child {
+        grid-column: 1 / -1;
+        border-bottom: 1px solid var(--line);
+        background: #edf2f7 !important;
+        font-weight: 750;
+      }
+      .comparison-table td:nth-child(2) {
+        border-right: 1px solid var(--line);
+      }
+      .comparison-table td:nth-child(2)::before,
+      .comparison-table td:nth-child(3)::before {
+        display: block;
+        margin-bottom: 5px;
+        color: var(--muted);
+        font-size: 11px;
+        font-weight: 750;
+      }
+      .comparison-table td:nth-child(2)::before { content: "普通 dense FP8"; }
+      .comparison-table td:nth-child(3)::before { content: "Blockscaled FP8"; }
+      p code, li code, td code, th code {
+        white-space: normal;
+        overflow-wrap: anywhere;
+        word-break: break-word;
+      }
+      pre code {
+        min-width: 100%;
+        width: max-content;
+        white-space: pre;
+        overflow-wrap: normal;
+        word-break: normal;
+      }
+      .compare, .flow, .two-col, .memory-map, .bank-layout-pair, .alignment-levels, .bank-scenarios, .api-paths { grid-template-columns: 1fr; }
+      .bank-result { grid-template-columns: 1fr; }
+      .timeline-grid {
+        grid-template-columns: 52px repeat(4, minmax(0, 1fr));
+        gap: 4px;
+        font-size: 11px;
+      }
+      .timeline-cell {
+        min-height: 30px;
+        padding: 4px;
+        overflow-wrap: anywhere;
+      }
+      h1 { font-size: 29px; }
+    }
+  </style>
+</head>
+<body>
+  <a class="skip-link" href="#content">跳到正文</a>
+  <div class="layout">
+    <aside>
+      <div class="aside-title">GEMM 工程教程</div>
+      <p>主线：先把 BF16 GEMM 优化清楚，再迁移到 FP8。</p>
+      <nav aria-label="章节目录">
+        <a href="#overview">0. 学习地图</a>
+        <a href="#reader-guide">0.1 阅读路径</a>
+        <a href="#prereq">0.2 读前准备</a>
+        <a href="#math">1. 数学定义和形状</a>
+        <a href="#cpu">2. 一般写法：三重循环</a>
+        <a href="#naive-gpu">3. Naive GPU Kernel</a>
+        <a href="#cuda-demo">3.3 可跑 CUDA demo</a>
+        <a href="#block-tiling">4. Block Tiling</a>
+        <a href="#split-k">4.6 Split-K</a>
+        <a href="#shared">5. Shared Memory</a>
+        <a href="#register">6. Register Tiling</a>
+        <a href="#tensor-core">7. BF16 Tensor Core</a>
+        <a href="#pipeline">8. Pipeline 和 Async Copy</a>
+        <a href="#epilogue">9. Epilogue 和融合</a>
+        <a href="#perf">10. Profiling 工具和方法</a>
+        <a href="#fp8">11. FP8 GEMM 怎么做</a>
+        <a href="#cute">12. CuTe / CUTLASS DSL</a>
+        <a href="#triton">13. Triton GEMM</a>
+        <a href="#hipblas">14. hipBLAS / hipBLASLt</a>
+        <a href="#checklist">15. 实战 Checklist</a>
+        <a href="#pitfalls">16. 常见误区</a>
+        <a href="#refs">17. 参考资料</a>
+      </nav>
+    </aside>
+
+    <main id="content">
+      <header>
+        <h1>GEMM 工程教程：从三重循环到 BF16 / FP8 Tensor Core</h1>
+        <p class="lead">这是一份工程视角的 GEMM 教程。我们先从最普通的矩阵乘法写法出发，解释数据复用、tile、片上存储、BF16/FP8 matrix-core 路径和 profiling。硬件细节以前十二章的 CUDA/NVIDIA 主线展开，最后再对照 Triton 与 AMD ROCm 的实现和工具。</p>
+        <div class="pill-row">
+          <span class="pill">BF16 主线</span>
+          <span class="pill">GPU Kernel</span>
+          <span class="pill">Tiling</span>
+          <span class="pill">Tensor Core</span>
+          <span class="pill">FP8 扩展</span>
+        </div>
+      </header>
+
+      <section id="overview">
+        <h2>0. 学习地图</h2>
+        <p>GEMM 的优化可以看成一个不断减少“无效数据移动”、提高“计算单元饱和度”的过程。</p>
+        <div class="flow">
+          <div>三重循环</div>
+          <div>Naive GPU</div>
+          <div class="hot">Block Tiling</div>
+          <div class="hot">Shared + Register</div>
+          <div class="hot">Tensor Core Pipeline</div>
+        </div>
+        <p>如果只记一条主线：<strong>先让每个输出 tile 复用 A/B 数据，再让每个线程保留多个 accumulator，最后让 Tensor Core 在数据搬运期间持续工作。</strong></p>
+        <div class="memory-map">
+          <div><strong>Global / HBM</strong>容量大、延迟高、带宽珍贵。GEMM 优化的第一目标是减少重复读，并让读写连续、对齐、可合并。</div>
+          <div><strong>Shared Memory</strong>CTA 内共享，延迟低很多，但容量小，并且有 bank conflict、padding、同步和 occupancy 成本。</div>
+          <div><strong>Register</strong>每个线程私有，最快，但数量有限。accumulator 通常放这里，寄存器多了会降低活跃 warp 数。</div>
+        </div>
+        <p>所以一个成熟 GEMM kernel 的数据流一般是：HBM 读入 A/B tile，到 shared memory 做 CTA 级复用，再进入 warp fragment / register，最后用 Tensor Core 累加到 register accumulator。</p>
+        <h3 id="reader-guide">0.1 阅读路径</h3>
+        <p>这份文档同时服务新手和已经有 CUDA 基础的读者。建议先按自己的目标选路径，不需要第一次就从头读到尾。</p>
+        <table class="reader-guide">
+          <thead><tr><th>读者路径</th><th>阅读顺序</th><th>前置条件</th><th>可以先跳过</th></tr></thead>
+          <tbody>
+            <tr><td>新手</td><td>0 → 1 → 2 → 3 → 3.3 demo → 4 → 5 → 6 → 7</td><td>知道矩阵乘法和基本 CUDA thread/block 概念</td><td>第一次先跳过 10、11、12</td></tr>
+            <tr><td>有 CUDA 基础</td><td>0 → 4 → 4.6 → 5 → 6 → 7 → 8 → 10 → 11 → 12 → 13</td><td>能读 CUDA kernel，知道 shared memory 和 warp</td><td>1-3 可快速扫过</td></tr>
+            <tr><td>只想调性能</td><td>3 → 3.3 demo → 4.4 → 4.6 → 8 → 10 → 13 → 14</td><td>已经有一个能跑的 GEMM 或 matmul 调用</td><td>FP8 和 CuTe 先不用看；profile 时可用 <code>--skip-check</code> 避免 CPU reference 污染时间线</td></tr>
+            <tr><td>关注 FP8</td><td>7 → 9 → 10 → 11 → 12 → 13 → 14</td><td>理解 BF16 Tensor Core 和 epilogue</td><td>CPU/naive 部分只作背景</td></tr>
+          </tbody>
+        </table>
+      </section>
+
+      <section id="prereq">
+        <h2>0.2 读前准备</h2>
+        <p>这份文档的目标不是让你背 CUDA 名词，而是让你能看懂一个生产级 GEMM kernel 的性能结构，并能判断一个优化点为什么有效。</p>
+        <div class="note">先看代码块标签再读代码：<strong>Concept sketch</strong> / <strong>Teaching kernel</strong> 用于解释机制，不承诺可直接编译；<strong>Production command</strong> / <strong>Production profiling command</strong> 可在匹配的环境中运行；<strong>Production reference</strong> 使用真实工程 API，但仍依赖对应的库版本和 GPU 架构。标签后的补充文字只说明语言或场景。</div>
+        <div class="two-col">
+          <div class="card">
+            <div class="mini-title">读完应该掌握</div>
+            <ul>
+              <li>能从三重循环推导出 block/shared/register/tensor core tiling。</li>
+              <li>能解释 BM/BN/BK、stage、occupancy、bank conflict 的取舍。</li>
+              <li>能区分 BF16 GEMM 和 FP8 GEMM 的数值路径。</li>
+              <li>能读 CUTLASS/CuTe GEMM 示例，知道 mainloop 和 epilogue 在哪里。</li>
+            </ul>
+          </div>
+          <div class="card">
+            <div class="mini-title">默认前置知识</div>
+            <ul>
+              <li>知道 CUDA thread、warp、CTA/block、SM 的基本含义。</li>
+              <li>知道 global memory、shared memory、register 的大致层级。</li>
+              <li>能读 C++/Python 代码，不要求已经写过 CUTLASS kernel。</li>
+              <li>知道 BF16/FP16/FP8 是低精度浮点格式。</li>
+            </ul>
+          </div>
+        </div>
+        <h3>0.2.1 术语速查</h3>
+        <table>
+          <thead><tr><th>术语</th><th>本文里的含义</th><th>容易混淆点</th></tr></thead>
+          <tbody>
+            <tr><td>CTA</td><td>CUDA thread block，一个 block 负责一个或多个输出 tile</td><td>很多资料会把 CTA 和 block 混用</td></tr>
+            <tr><td>BM/BN/BK</td><td>CTA 级 GEMM tile 的 M/N/K 尺寸</td><td>不是固定经验值，要结合资源和 shape profile</td></tr>
+            <tr><td>Warp tile</td><td>CTA tile 内分给单个 warp 的子 tile</td><td>不等于 MMA 指令一次覆盖的 tile</td></tr>
+            <tr><td>MMA tile</td><td>Tensor Core 指令级小矩阵形状</td><td>由架构和指令族决定</td></tr>
+            <tr><td>Epilogue</td><td>accumulator 完成后到输出写回之间的融合逻辑</td><td>FP8 下 scale/amax/requantize 常在这里变成瓶颈</td></tr>
+            <tr><td>CuTe</td><td>CUTLASS 里的 layout/tensor/MMA/copy DSL</td><td>既有 C++ CuTe，也有 Python CuTe DSL</td></tr>
+          </tbody>
+        </table>
+      </section>
+
+      <section id="math">
+        <h2>1. 数学定义和形状</h2>
+        <p>标准 GEMM 写作：</p>
+        <div class="code-label">Concept sketch</div>
+        <pre><code>C = alpha * A * B + beta * C</code></pre>
+        <p>教学里先忽略 <code>alpha</code> 和 <code>beta</code>，关注核心乘法：</p>
+        <div class="code-label">Concept sketch</div>
+        <pre><code>A: [M, K]
+B: [K, N]
+C: [M, N]
+
+C[m, n] = sum(A[m, k] * B[k, n] for k in 0..K-1)</code></pre>
+        <div class="compare">
+          <div class="card"><strong>M</strong>输出矩阵的行数，常对应 token 数、batch 维或 row tile。</div>
+          <div class="card"><strong>N</strong>输出矩阵的列数，常对应 hidden/out feature 维。</div>
+          <div class="card"><strong>K</strong>reduce 维，每个输出元素都要沿 K 做点积。</div>
+        </div>
+        <p>计算量近似为 <code>2 * M * N * K</code> FLOPs，因为一次 multiply-add 通常算 2 FLOPs。</p>
+        <h3>1.1 为什么 GEMM 值得专门优化</h3>
+        <p>GEMM 的计算量随 <code>M*N*K</code> 增长，但输入输出数据量只随 <code>M*K + K*N + M*N</code> 增长。如果 tile 设计合理，同一份 A/B 数据可以被重复使用很多次，kernel 就更容易接近计算峰值。</p>
+        <div class="formula">Arithmetic intensity ≈ FLOPs / bytes moved</div>
+        <p>这也是 roofline 模型的核心：当 arithmetic intensity 低时，瓶颈是内存带宽；当它足够高时，瓶颈才可能变成 Tensor Core / CUDA core 吞吐。</p>
+        <h3>1.2 Layout 先于 kernel</h3>
+        <p>矩阵在内存里通常是 row-major 或 column-major。对 GPU 来说，线程束访问连续地址时才能合并成更少的 memory transaction。一个数学上等价的转置或 layout 选择，可能直接决定 global load 是否 coalesced。</p>
+        <div class="two-col">
+          <div class="card"><div class="mini-title">好访问</div>warp 中相邻 lane 访问相邻地址，并尽量完整利用当前架构的 32B global-memory transaction；单个线程的 vectorized load 还要满足自身宽度对齐，例如 16B load 至少对齐到 16B。GEMM tile 起点常进一步按 128B 组织，但这不是 warp 的通用硬性对齐要求。</div>
+          <div class="card"><div class="mini-title">坏访问</div>warp 中 lane 跨 stride 访问，或者每个 lane 只拿很小的不连续片段，transaction 多且有效带宽低。</div>
+        </div>
+      </section>
+
+      <section id="cpu">
+        <h2>2. 一般写法：三重循环</h2>
+        <p>最直接的写法如下：</p>
+        <div class="code-label">Concept sketch</div>
+        <pre><code>for m in range(M):
+  for n in range(N):
+    acc = 0.0
+    for k in range(K):
+      acc += A[m, k] * B[k, n]
+    C[m, n] = acc</code></pre>
+        <div class="step">
+          <div class="step-title"><span class="num">1</span>它正确，但没有利用数据复用</div>
+          <p>同一个 <code>A[m, k]</code> 会被多个 <code>n</code> 使用，同一个 <code>B[k, n]</code> 会被多个 <code>m</code> 使用。朴素循环没有显式把这种复用组织起来。</p>
+        </div>
+        <div class="step">
+          <div class="step-title"><span class="num">2</span>它也没有匹配 GPU 的执行模型</div>
+          <p>GPU 需要大量线程并行，且访问模式要连续、对齐、可合并。三重循环只是算法表达，不是高性能实现。</p>
+        </div>
+        <h3>2.1 循环顺序会改变缓存行为</h3>
+        <p>即使在 CPU 上，<code>m-n-k</code>、<code>m-k-n</code>、<code>k-m-n</code> 的性能也可能差很多，因为 B 的访问是连续还是跨 stride，会影响 cache line 利用率。GPU 上这个问题更尖锐：warp 是否 coalesced 比单个线程的局部性更重要。</p>
+        <div class="code-label">Concept sketch</div>
+        <pre><code>// row-major B[K, N] 下，n 连续时 B[k, n] 连续
+for m:
+  for k:
+    a = A[m, k]
+    for n:
+      C[m, n] += a * B[k, n]</code></pre>
+        <p>这段 CPU 伪代码已经开始表达“复用 A、连续读 B”的思想。GPU kernel 的 tiling 只是把这个思想推进到 CTA、warp、register 三个层级。</p>
+      </section>
+
+      <section id="naive-gpu">
+        <h2>3. Naive GPU Kernel：一个线程算一个输出元素</h2>
+        <p>第一版 GPU 化通常是：每个 thread 负责一个 <code>C[m,n]</code>。</p>
+        <div class="code-label">Concept sketch</div>
+        <pre><code>__global__ void matmul_naive_bf16(A, B, C, M, N, K) {
+  int m = blockIdx.y * blockDim.y + threadIdx.y;
+  int n = blockIdx.x * blockDim.x + threadIdx.x;
+  if (m >= M || n >= N) return;
+
+  float acc = 0.0f;
+  for (int k = 0; k < K; ++k) {
+    acc += float(A[m * K + k]) * float(B[k * N + n]);
+  }
+  C[m * N + n] = bf16(acc);
+}</code></pre>
+        <p>这比 CPU 三重循环更并行，但离高性能仍很远。主要问题通常不是乘加数量，而是 A/B 数据缺少 CTA 内复用，导致相对计算量产生了过多 HBM 访问。</p>
+        <div class="warn">Naive GPU kernel 的核心问题：每个 thread 独立从 global memory 扫 A 的一行和 B 的一列，block 内大量重复读取，数据复用几乎丢失。</div>
+        <h3>3.1 Naive kernel 的访存问题</h3>
+        <p>假设一个 block 有很多线程同时计算相邻的 <code>C[m,n]</code>。它们在同一个 <code>k</code> 上往往会重复读取同一个 <code>A[m,k]</code>，并读取一段连续的 <code>B[k,n]</code>。B 的访问可能还能合并，A 的读取却会在多个线程之间重复发生。</p>
+        <table>
+          <thead><tr><th>访问对象</th><th>Naive 行为</th><th>后续优化目标</th></tr></thead>
+          <tbody>
+            <tr><td>A[m,k]</td><td>同一行的元素被多个 n 重复读取</td><td>放入 shared，让 CTA 内多个列复用</td></tr>
+            <tr><td>B[k,n]</td><td>相邻 n 可能连续，但跨 m 会重复读取</td><td>放入 shared，让 CTA 内多行复用</td></tr>
+            <tr><td>C[m,n]</td><td>每个线程只维护一个 acc</td><td>每个线程或 warp 维护多个 acc，提高计算密度</td></tr>
+          </tbody>
+        </table>
+        <h3>3.2 第一个性能判断</h3>
+        <p>如果 profile 里看到 global load throughput 很高，但 Tensor Core 或 FMA 利用率很低，通常说明 kernel 被内存喂不饱。这时不要急着调 block size，先问：A/B 是否被重复从 HBM 读了太多次？</p>
+      </section>
+
+      <section id="cuda-demo">
+        <h2>3.3 从零能跑的 CUDA GEMM demo</h2>
+        <p>只看伪代码很难建立性能直觉。这里提供一个单文件 CUDA demo：同一个 FP32 GEMM 同时实现 naive kernel 和 shared-memory tiled kernel，并用 CUDA event 计时。它不是生产级 Tensor Core kernel，而是用来亲眼看到“重复读 HBM”和“CTA 内复用 A/B tile”的差别。</p>
+        <div class="code-label">Production command</div>
+        <pre><code>nvcc -O3 -std=c++17 -arch=sm_80 gemm-demo.cu -o gemm-demo
+./gemm-demo
+./gemm-demo 1024 1024 1024 50</code></pre>
+        <p><code>-arch=sm_80</code> 只是示例，应该替换成你的 GPU 架构。这个 demo 只依赖 CUDA runtime，不依赖 CUTLASS、Triton 或 cuBLAS。</p>
+        <div class="code-label">Concept sketch</div>
+        <pre><code>__global__ void matmul_tiled_kernel(const float* A, const float* B, float* C,
+                                    int M, int N, int K) {
+  __shared__ float As[16][16];
+  __shared__ float Bs[16][16];
+  int n = blockIdx.x * 16 + threadIdx.x;
+  int m = blockIdx.y * 16 + threadIdx.y;
+  float acc = 0.0f;
+
+  for (int k0 = 0; k0 &lt; K; k0 += 16) {
+    As[threadIdx.y][threadIdx.x] = in_bounds_A ? A[m * K + k0 + threadIdx.x] : 0.0f;
+    Bs[threadIdx.y][threadIdx.x] = in_bounds_B ? B[(k0 + threadIdx.y) * N + n] : 0.0f;
+    __syncthreads();
+    for (int kk = 0; kk &lt; 16; ++kk) acc += As[threadIdx.y][kk] * Bs[kk][threadIdx.x];
+    __syncthreads();
+  }
+  if (m &lt; M &amp;&amp; n &lt; N) C[m * N + n] = acc;
+}</code></pre>
+        <details class="code-disclosure">
+          <summary>查看完整 gemm-demo.cu 源码</summary>
+          <div class="code-disclosure-body">
+            <div class="code-label">Production reference · full source</div>
+            <pre><code>// gemm-demo.cu
+// Minimal CUDA GEMM lab: naive one-thread-per-output vs shared-memory tiling.
+//
+// Build on a CUDA machine:
+//   nvcc -O3 -std=c++17 -arch=sm_80 gemm-demo.cu -o gemm-demo
+//
+// Run:
+//   ./gemm-demo
+//   ./gemm-demo 1024 1024 1024 50
+//   ./gemm-demo 1024 1024 1024 50 --skip-check
+
+#include &lt;cuda_runtime.h&gt;
+
+#include &lt;algorithm&gt;
+#include &lt;cmath&gt;
+#include &lt;cstdio&gt;
+#include &lt;cstdlib&gt;
+#include &lt;cstring&gt;
+#include &lt;iostream&gt;
+#include &lt;vector&gt;
+
+#define CUDA_CHECK(call)                                                     \
+  do {                                                                       \
+    cudaError_t err__ = (call);                                               \
+    if (err__ != cudaSuccess) {                                               \
+      std::cerr &lt;&lt; "CUDA error at " &lt;&lt; __FILE__ &lt;&lt; ":" &lt;&lt; __LINE__ &lt;&lt; ": " \
+                &lt;&lt; cudaGetErrorString(err__) &lt;&lt; std::endl;                   \
+      std::exit(EXIT_FAILURE);                                                \
+    }                                                                        \
+  } while (0)
+
+constexpr int TILE = 16;
+
+__global__ void matmul_naive_kernel(const float* __restrict__ A,
+                                    const float* __restrict__ B,
+                                    float* __restrict__ C,
+                                    int M,
+                                    int N,
+                                    int K) {
+  int n = blockIdx.x * blockDim.x + threadIdx.x;
+  int m = blockIdx.y * blockDim.y + threadIdx.y;
+
+  if (m &gt;= M || n &gt;= N) {
+    return;
+  }
+
+  float acc = 0.0f;
+  for (int k = 0; k &lt; K; ++k) {
+    acc += A[m * K + k] * B[k * N + n];
+  }
+  C[m * N + n] = acc;
+}
+
+__global__ void matmul_tiled_kernel(const float* __restrict__ A,
+                                    const float* __restrict__ B,
+                                    float* __restrict__ C,
+                                    int M,
+                                    int N,
+                                    int K) {
+  __shared__ float As[TILE][TILE];
+  __shared__ float Bs[TILE][TILE];
+
+  int tx = threadIdx.x;
+  int ty = threadIdx.y;
+  int n = blockIdx.x * TILE + tx;
+  int m = blockIdx.y * TILE + ty;
+
+  float acc = 0.0f;
+  int k_tiles = (K + TILE - 1) / TILE;
+
+  for (int tile = 0; tile &lt; k_tiles; ++tile) {
+    int a_col = tile * TILE + tx;
+    int b_row = tile * TILE + ty;
+
+    As[ty][tx] = (m &lt; M &amp;&amp; a_col &lt; K) ? A[m * K + a_col] : 0.0f;
+    Bs[ty][tx] = (b_row &lt; K &amp;&amp; n &lt; N) ? B[b_row * N + n] : 0.0f;
+    __syncthreads();
+
+    #pragma unroll
+    for (int kk = 0; kk &lt; TILE; ++kk) {
+      acc += As[ty][kk] * Bs[kk][tx];
+    }
+    __syncthreads();
+  }
+
+  if (m &lt; M &amp;&amp; n &lt; N) {
+    C[m * N + n] = acc;
+  }
+}
+
+void init_matrix(std::vector&lt;float&gt;&amp; x, int rows, int cols, int salt) {
+  for (int r = 0; r &lt; rows; ++r) {
+    for (int c = 0; c &lt; cols; ++c) {
+      int v = (r * 17 + c * 13 + salt) % 97;
+      x[r * cols + c] = static_cast&lt;float&gt;(v - 48) / 48.0f;
+    }
+  }
+}
+
+void cpu_reference(const std::vector&lt;float&gt;&amp; A,
+                   const std::vector&lt;float&gt;&amp; B,
+                   std::vector&lt;float&gt;&amp; C,
+                   int M,
+                   int N,
+                   int K) {
+  for (int m = 0; m &lt; M; ++m) {
+    for (int n = 0; n &lt; N; ++n) {
+      float acc = 0.0f;
+      for (int k = 0; k &lt; K; ++k) {
+        acc += A[m * K + k] * B[k * N + n];
+      }
+      C[m * N + n] = acc;
+    }
+  }
+}
+
+float max_abs_error(const std::vector&lt;float&gt;&amp; ref, const std::vector&lt;float&gt;&amp; got) {
+  float err = 0.0f;
+  for (size_t i = 0; i &lt; ref.size(); ++i) {
+    err = std::max(err, std::abs(ref[i] - got[i]));
+  }
+  return err;
+}
+
+template &lt;typename Kernel&gt;
+float time_kernel(Kernel kernel,
+                  dim3 grid,
+                  dim3 block,
+                  const float* d_A,
+                  const float* d_B,
+                  float* d_C,
+                  int M,
+                  int N,
+                  int K,
+                  int iters) {
+  cudaEvent_t start;
+  cudaEvent_t stop;
+  CUDA_CHECK(cudaEventCreate(&amp;start));
+  CUDA_CHECK(cudaEventCreate(&amp;stop));
+
+  kernel&lt;&lt;&lt;grid, block&gt;&gt;&gt;(d_A, d_B, d_C, M, N, K);
+  CUDA_CHECK(cudaGetLastError());
+  CUDA_CHECK(cudaDeviceSynchronize());
+
+  CUDA_CHECK(cudaEventRecord(start));
+  for (int i = 0; i &lt; iters; ++i) {
+    kernel&lt;&lt;&lt;grid, block&gt;&gt;&gt;(d_A, d_B, d_C, M, N, K);
+  }
+  CUDA_CHECK(cudaEventRecord(stop));
+  CUDA_CHECK(cudaEventSynchronize(stop));
+  CUDA_CHECK(cudaGetLastError());
+
+  float ms = 0.0f;
+  CUDA_CHECK(cudaEventElapsedTime(&amp;ms, start, stop));
+  CUDA_CHECK(cudaEventDestroy(start));
+  CUDA_CHECK(cudaEventDestroy(stop));
+  return ms / static_cast&lt;float&gt;(iters);
+}
+
+double gflops(int M, int N, int K, float ms) {
+  double flops = 2.0 * static_cast&lt;double&gt;(M) * static_cast&lt;double&gt;(N) * static_cast&lt;double&gt;(K);
+  return flops / (static_cast&lt;double&gt;(ms) * 1.0e6);
+}
+
+int parse_arg(char** argv, int index, int fallback) {
+  if (argv[index] == nullptr) {
+    return fallback;
+  }
+  int value = std::atoi(argv[index]);
+  return value &gt; 0 ? value : fallback;
+}
+
+bool has_flag(int argc, char** argv, const char* flag) {
+  for (int i = 1; i &lt; argc; ++i) {
+    if (std::strcmp(argv[i], flag) == 0) {
+      return true;
+    }
+  }
+  return false;
+}
+
+int main(int argc, char** argv) {
+  int M = argc &gt; 1 ? parse_arg(argv, 1, 512) : 512;
+  int N = argc &gt; 2 ? parse_arg(argv, 2, 512) : 512;
+  int K = argc &gt; 3 ? parse_arg(argv, 3, 512) : 512;
+  int iters = argc &gt; 4 ? parse_arg(argv, 4, 20) : 20;
+  bool skip_check = has_flag(argc, argv, "--skip-check");
+
+  std::cout &lt;&lt; "GEMM demo shape: M=" &lt;&lt; M &lt;&lt; " N=" &lt;&lt; N &lt;&lt; " K=" &lt;&lt; K
+            &lt;&lt; " iters=" &lt;&lt; iters &lt;&lt; std::endl;
+  if (skip_check) {
+    std::cout &lt;&lt; "correctness: skipped (--skip-check)" &lt;&lt; std::endl;
+  }
+
+  std::vector&lt;float&gt; h_A(static_cast&lt;size_t&gt;(M) * K);
+  std::vector&lt;float&gt; h_B(static_cast&lt;size_t&gt;(K) * N);
+  std::vector&lt;float&gt; h_ref(skip_check ? 0 : static_cast&lt;size_t&gt;(M) * N);
+  std::vector&lt;float&gt; h_naive(static_cast&lt;size_t&gt;(M) * N);
+  std::vector&lt;float&gt; h_tiled(static_cast&lt;size_t&gt;(M) * N);
+
+  init_matrix(h_A, M, K, 7);
+  init_matrix(h_B, K, N, 19);
+  if (!skip_check) {
+    cpu_reference(h_A, h_B, h_ref, M, N, K);
+  }
+
+  float* d_A = nullptr;
+  float* d_B = nullptr;
+  float* d_C = nullptr;
+  size_t bytes_A = h_A.size() * sizeof(float);
+  size_t bytes_B = h_B.size() * sizeof(float);
+  size_t bytes_C = static_cast&lt;size_t&gt;(M) * N * sizeof(float);
+
+  CUDA_CHECK(cudaMalloc(&amp;d_A, bytes_A));
+  CUDA_CHECK(cudaMalloc(&amp;d_B, bytes_B));
+  CUDA_CHECK(cudaMalloc(&amp;d_C, bytes_C));
+  CUDA_CHECK(cudaMemcpy(d_A, h_A.data(), bytes_A, cudaMemcpyHostToDevice));
+  CUDA_CHECK(cudaMemcpy(d_B, h_B.data(), bytes_B, cudaMemcpyHostToDevice));
+
+  dim3 block(TILE, TILE);
+  dim3 grid((N + TILE - 1) / TILE, (M + TILE - 1) / TILE);
+
+  float naive_ms = time_kernel(matmul_naive_kernel, grid, block, d_A, d_B, d_C, M, N, K, iters);
+  CUDA_CHECK(cudaMemcpy(h_naive.data(), d_C, bytes_C, cudaMemcpyDeviceToHost));
+  float naive_err = skip_check ? NAN : max_abs_error(h_ref, h_naive);
+
+  float tiled_ms = time_kernel(matmul_tiled_kernel, grid, block, d_A, d_B, d_C, M, N, K, iters);
+  CUDA_CHECK(cudaMemcpy(h_tiled.data(), d_C, bytes_C, cudaMemcpyDeviceToHost));
+  float tiled_err = skip_check ? NAN : max_abs_error(h_ref, h_tiled);
+
+  std::cout &lt;&lt; "kernel, avg_ms, GFLOP/s, max_abs_error" &lt;&lt; std::endl;
+  std::cout &lt;&lt; "naive, " &lt;&lt; naive_ms &lt;&lt; ", " &lt;&lt; gflops(M, N, K, naive_ms)
+            &lt;&lt; ", " &lt;&lt; naive_err &lt;&lt; std::endl;
+  std::cout &lt;&lt; "tiled, " &lt;&lt; tiled_ms &lt;&lt; ", " &lt;&lt; gflops(M, N, K, tiled_ms)
+            &lt;&lt; ", " &lt;&lt; tiled_err &lt;&lt; std::endl;
+
+  CUDA_CHECK(cudaFree(d_A));
+  CUDA_CHECK(cudaFree(d_B));
+  CUDA_CHECK(cudaFree(d_C));
+  return 0;
+}
+</code></pre>
+          </div>
+        </details>
+        <p>运行输出会包含 correctness、max absolute error、平均耗时和 GFLOP/s。做 profiling 时可以加 <code>--skip-check</code> 跳过 CPU reference，避免时间线里混入 CPU 端三重循环。不要把 demo 数字当成硬件上限：naive/tiled 只是教学 baseline，真正的 BF16/FP8 高性能路径还要进入 Tensor Core、pipeline、epilogue 和库级调参。</p>
+        <div class="code-label">Production profiling command</div>
+        <pre><code>nsys profile -o gemm_demo_timeline --trace=cuda,nvtx,osrt ./gemm-demo 1024 1024 1024 20 --skip-check
+ncu --set full --kernel-name regex:matmul_ ./gemm-demo 1024 1024 1024 20 --skip-check</code></pre>
+        <div class="note">如果 tiled kernel 明显快于 naive kernel，主要原因通常不是少做了计算，而是同一份 A/B tile 被 CTA 内多个线程复用，HBM traffic 相对下降。后面的 §4-§8 会把这个思路推进到 Tensor Core 级别。</div>
+      </section>
+
+      <section id="block-tiling">
+        <h2>4. Block Tiling：让一个 CTA 负责一个 C tile</h2>
+        <p>优化的第一步是把 C 切成 tile。比如一个 CTA 负责 <code>128 x 128</code> 的 C tile。</p>
+        <div class="code-label">Concept sketch</div>
+        <pre><code>for block_m in range(0, M, BM):
+  for block_n in range(0, N, BN):
+    C_tile[BM, BN] = 0
+    for block_k in range(0, K, BK):
+      A_tile = A[block_m:block_m+BM, block_k:block_k+BK]
+      B_tile = B[block_k:block_k+BK, block_n:block_n+BN]
+      C_tile += A_tile @ B_tile</code></pre>
+        <p>这里的关键变化是：<code>A_tile</code> 会被同一个 C tile 的多个列复用，<code>B_tile</code> 会被多个行复用。</p>
+        <table>
+          <thead><tr><th>参数</th><th>典型含义</th><th>选择影响</th></tr></thead>
+          <tbody>
+            <tr><td>BM</td><td>C tile 的行数</td><td>影响 CTA 数量和 A 的复用</td></tr>
+            <tr><td>BN</td><td>C tile 的列数</td><td>影响 B 的复用和输出写回</td></tr>
+            <tr><td>BK</td><td>K 维每次处理的块大小</td><td>影响 shared memory 占用和 pipeline 粒度</td></tr>
+          </tbody>
+        </table>
+        <h3>4.1 CTA tile、warp tile、MMA tile 是三层结构</h3>
+        <p>不要把 <code>BM/BN/BK</code> 理解成一个孤立参数。实际 kernel 通常会把一个 CTA tile 再切给多个 warp，每个 warp 再执行多个 MMA tile。</p>
+        <div class="code-label">Concept sketch</div>
+        <pre><code>CTA tile:   128 x 128 x 64
+Warp tile:   64 x  64 x 64   // 一个 CTA 里多个 warp 分工
+MMA tile:    16 x   8 x 16   // 具体 Tensor Core 指令形状示意</code></pre>
+        <table>
+          <thead><tr><th>层级</th><th>谁负责</th><th>和下一层的关系</th></tr></thead>
+          <tbody>
+            <tr><td>CTA tile</td><td>一个 CUDA block / CTA</td><td>切成多个 warp tile，决定 shared memory 中 A/B tile 的总体大小</td></tr>
+            <tr><td>Warp tile</td><td>一个 warp 或 warp group</td><td>由多次 MMA tile 拼出来，决定每个 warp 维护多少 accumulator fragment</td></tr>
+            <tr><td>MMA tile</td><td>一次或一组 Tensor Core 指令</td><td>最小计算原语，形状由架构和 dtype 指令族决定</td></tr>
+          </tbody>
+        </table>
+        <p>CTA tile 太小，数据复用少，调度开销相对变大；CTA tile 太大，shared memory 和 register 使用量会上升，occupancy 下降。高性能 GEMM 本质上是在这些约束之间找平衡点。</p>
+        <h3>4.2 为什么 BK 很关键</h3>
+        <p><code>BK</code> 决定每个 mainloop stage 搬多少 K 维数据。BK 大会增加每次搬运的数据和 shared memory 占用，也可能让单个 stage 的计算更饱满；BK 小则 pipeline 粒度细，但 loop overhead 和同步占比可能更高。</p>
+        <div class="formula">Shared bytes per CTA ≈ (BM * BK + BK * BN) * bytes_per_element * stages</div>
+        <p>例如 BF16 每个元素 2 bytes，<code>BM=128, BN=128, BK=64, stages=2</code> 时，只存 A/B tile 就大约需要 <code>(128*64 + 64*128)*2*2 = 65536</code> bytes shared memory，还没算 padding 或特殊 layout。</p>
+        <h3>4.3 BM / BN / BK 怎么量化选择</h3>
+        <p>这确实是 GEMM 最难的参数之一，因为它不是单目标优化。一个 tile shape 同时决定数据复用、CTA 数量、shared memory 占用、寄存器数量、tail 浪费、warp 分工和 Tensor Core 指令排布。</p>
+        <p>比较实用的方法不是“背一个固定组合”，而是先用资源约束过滤候选，再用 profile 选择。</p>
+        <table>
+          <thead><tr><th>约束</th><th>近似判断</th><th>太大时的问题</th></tr></thead>
+          <tbody>
+            <tr><td>shared memory</td><td><code>(BM*BK + BK*BN) * bytes * stages</code></td><td>CTA 驻留数下降，occupancy 降低</td></tr>
+            <tr><td>accumulator 寄存器</td><td><code>warp_tile_m * warp_tile_n</code> 拆到每个 lane</td><td>寄存器溢出，local memory 出现</td></tr>
+            <tr><td>CTA 数量</td><td><code>ceil(M/BM) * ceil(N/BN)</code></td><td>并行度不足，尤其小 M 场景</td></tr>
+            <tr><td>tail 浪费</td><td><code>M % BM</code>、<code>N % BN</code>、<code>K % BK</code></td><td>大量线程处理无效元素</td></tr>
+            <tr><td>MMA 对齐</td><td>BM/BN/BK 尽量是 MMA tile 的整数倍</td><td>需要额外 mask 或 fallback path</td></tr>
+          </tbody>
+        </table>
+
+        <h3>4.4 一个可执行的选型流程</h3>
+        <ol>
+          <li>先根据 dtype 和架构选 MMA 指令族，例如 BF16 Tensor Core 的基本 MMA 形状。</li>
+          <li>让 <code>BM/BN/BK</code> 都对齐到 MMA 形状和 vectorized load 粒度，避免主路径里到处都是 tail。</li>
+          <li>估算 shared memory：把 <code>stages</code> 算进去，再留出 padding / swizzle 的空间。</li>
+          <li>估算寄存器：accumulator fragment 是大头，再加 A/B fragment、地址、predicate、epilogue 临时变量。</li>
+          <li>检查 CTA 并行度：如果 <code>ceil(M/BM) * ceil(N/BN)</code> 太小，即使单 CTA 很快，整卡也可能吃不满。</li>
+          <li>用 profile 比较候选，观察 Tensor Core 利用率、HBM 带宽、shared conflict、occupancy 和 local memory。</li>
+        </ol>
+        <div class="code-label">Concept sketch</div>
+        <pre><code>// 候选生成的思路，不是固定答案
+for BM, BN in [(64, 64), (64, 128), (128, 64), (128, 128), (128, 256)]:
+  for BK in [32, 64, 128]:
+    if not mma_aligned(BM, BN, BK): continue
+    if smem_bytes(BM, BN, BK, stages) > smem_budget: continue
+    if estimated_registers(BM, BN, BK) > register_budget: continue
+    benchmark(BM, BN, BK)</code></pre>
+
+        <h3>4.5 不同 shape 的倾向</h3>
+        <table>
+          <thead><tr><th>场景</th><th>tile 倾向</th><th>原因</th></tr></thead>
+          <tbody>
+            <tr><td>大 M、大 N、大 K</td><td>较大的 BM/BN，例如 128x128 或更大候选</td><td>数据复用充分，CTA 数量也足够</td></tr>
+            <tr><td>小 M、大 N，例如 decode</td><td>较小 BM，或让一个 CTA 覆盖更多 N</td><td>避免 M 维浪费，同时提高 CTA 数量</td></tr>
+            <tr><td>N 很大、M 中等</td><td>BN 可以偏大，但要看 C 写回和寄存器</td><td>B tile 复用好，但 accumulator 会变多</td></tr>
+            <tr><td>K 很大</td><td>BK 和 stage 数要一起调</td><td>需要覆盖加载延迟，但 shared 占用不能爆</td></tr>
+            <tr><td>MoE / grouped GEMM</td><td>更小或更灵活的 tile</td><td>每组 shape 不规则，tail 和调度开销更明显</td></tr>
+          </tbody>
+        </table>
+        <div class="note">经验值只能当候选起点。BM/BN/BK 的最终选择必须和具体 shape 分布、GPU 架构、dtype、epilogue 融合内容一起 profile。</div>
+      </section>
+
+      <section id="split-k">
+        <h2>4.6 Split-K：当 M/N 并行度不够时，拆 K 维</h2>
+        <p>前面的 block tiling 默认一个 <code>C_tile[BM, BN]</code> 由一个 CTA 沿完整 K 维算完。这个设计在大 M、大 N 的 GEMM 上通常很好，因为 <code>ceil(M/BM) * ceil(N/BN)</code> 已经能提供足够多 CTA。但在小 M、大 K，或者 M/N tile 数量很少的场景，整张卡可能只有很少 CTA 可调度，Tensor Core 明明很快，SM 却吃不满。</p>
+        <p><strong>Split-K</strong> 的想法是：不要让一个 CTA 独占完整 K 维，而是把 K 维切成多个 slice，让多个 CTA 同时计算同一个 C tile 的不同 partial sum，最后再把 partial sum reduce 成最终 C。</p>
+
+        <div class="code-label">Concept sketch</div>
+        <pre><code>// 普通 tiling：一个 CTA 算完整 K
+for cta_m, cta_n:
+  acc = 0
+  for k0 in range(0, K, BK):
+    acc += A[cta_m, k0] @ B[k0, cta_n]
+  C[cta_m, cta_n] = acc
+
+// Split-K：多个 CTA 分别算 K slice，然后再 reduce
+for cta_m, cta_n, split_id:
+  k_begin, k_end = split_range(split_id, K)
+  partial = 0
+  for k0 in range(k_begin, k_end, BK):
+    partial += A[cta_m, k0] @ B[k0, cta_n]
+  Workspace[split_id, cta_m, cta_n] = partial
+
+reduce Workspace[:, cta_m, cta_n] -&gt; C[cta_m, cta_n]</code></pre>
+
+        <h3>4.6.1 Split-K 解决的不是复用，而是并行度</h3>
+        <p>Split-K 不会神奇地减少总计算量。它通常还会增加额外的 workspace 写读和 reduction 成本。它真正解决的是 <strong>CTA 数量不足</strong>：当 M/N tile 太少时，把 K 拆开可以制造更多独立 work，让更多 SM 同时工作。</p>
+        <table>
+          <thead><tr><th>场景</th><th>普通 GEMM 的问题</th><th>Split-K 的收益</th></tr></thead>
+          <tbody>
+            <tr><td>小 M、大 K、大 N</td><td>M 维 tile 很少，CTA 数不够</td><td>沿 K 增加 CTA 数，提高设备并行度和 SM 覆盖率</td></tr>
+            <tr><td>batched / grouped GEMM 中某些 group 很小</td><td>单个 group 吃不满 GPU</td><td>给大 K 的 group 拆更多 split，减少尾部空转</td></tr>
+            <tr><td>单个输出 tile 计算很重</td><td>少数 CTA 占用时间长，负载不均</td><td>把长 K 分摊给多个 CTA，改善调度粒度</td></tr>
+          </tbody>
+        </table>
+
+        <h3>4.6.2 两种 reduction 路线</h3>
+        <p>Split-K 的关键不是前半段 partial GEMM，而是后半段怎么合并 partial sums。常见有两条路线。</p>
+        <div class="two-col">
+          <div class="card">
+            <div class="mini-title">Workspace + second kernel</div>
+            <p>每个 split 把 partial C 写到 workspace，第二个 reduction kernel 再沿 split 维求和。</p>
+            <p><strong>优点：</strong>逻辑清楚，数值顺序相对可控，适合 split 数较多或 C tile 较大。</p>
+            <p><strong>代价：</strong>多一次 global memory 写读，多一次 kernel launch。</p>
+          </div>
+          <div class="card">
+            <div class="mini-title">Atomic accumulate</div>
+            <p>每个 split 直接 atomic add 到最终 C。</p>
+            <p><strong>优点：</strong>少一个 reduction kernel，代码直观。</p>
+            <p><strong>代价：</strong>atomic contention、写回顺序不稳定、浮点结果可能不 deterministic。</p>
+          </div>
+        </div>
+
+        <div class="diagram">
+          <div class="diagram-title">Split-K 数据流</div>
+          <div class="flow">
+            <div>A/B tiles</div>
+            <div class="hot">K slice 0</div>
+            <div class="hot">K slice 1</div>
+            <div class="hot">K slice 2</div>
+            <div>Reduce to C</div>
+          </div>
+        </div>
+
+        <h3>4.6.3 Split-K 的选择条件</h3>
+        <p>Split-K 应该是一个 profile-driven 的开关，而不是默认打开。一个简单判断是先算普通 tiling 的 CTA 数：</p>
+        <div class="formula">num_cta = ceil(M / BM) * ceil(N / BN)</div>
+        <p>如果 <code>num_cta</code> 已经远大于 SM 数，Split-K 往往只会引入 reduction overhead；如果 <code>num_cta</code> 明显小于 SM 数，且 K 很大，Split-K 才可能值得尝试。</p>
+        <table>
+          <thead><tr><th>问题</th><th>判断方式</th><th>调参方向</th></tr></thead>
+          <tbody>
+            <tr><td>SM 空闲但少数 CTA 执行很久</td><td><code>nsys</code> 先排除 launch gap；<code>ncu</code> 再看 SM throughput、grid waves 和 active warps</td><td>增加 split 数，或减小 BM/BN 产生更多 CTA</td></tr>
+            <tr><td>HBM 写读暴涨</td><td>workspace traffic 增加，L2/HBM store/load 上升</td><td>降低 split 数，或换 atomic / fused reduction 策略</td></tr>
+            <tr><td>结果不稳定</td><td>多次运行 low-bit 差异，尤其 atomic accumulate</td><td>使用固定 reduction 顺序，或接受非 deterministic 误差边界</td></tr>
+            <tr><td>tail 变多</td><td>K 不能均匀切分，最后一个 split 工作量小</td><td>让 split 数匹配 K/BK，避免太细的 K slice</td></tr>
+          </tbody>
+        </table>
+
+        <h3>4.6.4 Split-K 和 Stream-K 不一样</h3>
+        <p>有些库文档还会提到 Stream-K。它和 Split-K 都是在 K 维和 tile 调度上做文章，但目标更偏向负载均衡和持续填满 SM。Split-K 更容易理解为“把一个 C tile 的 K 维拆给多个 worker”；Stream-K 通常会把全局 GEMM 的 tile/K 工作以更流式的方式分配给 worker，减少尾部不均衡。学习时可以先掌握 Split-K，再把 Stream-K 看成更工程化的调度策略。</p>
+
+        <div class="warn">Split-K 的常见误用：看到 K 很大就打开。K 大只是必要条件之一；如果 M/N tile 已经足够多，Split-K 的 reduction 成本可能直接吃掉收益。</div>
+      </section>
+
+      <section id="shared">
+        <h2>5. Shared Memory：把 A/B tile 搬到片上</h2>
+        <p>Block tiling 只是逻辑复用。要真正减少 HBM 访问，通常需要把当前 <code>A_tile</code> 和 <code>B_tile</code> 搬到 shared memory。</p>
+        <div class="code-label">Concept sketch</div>
+        <pre><code>// 伪代码
+for k0 in range(0, K, BK):
+  shared_A = load_global_to_shared(A_tile)
+  shared_B = load_global_to_shared(B_tile)
+  __syncthreads()
+
+  for kk in range(BK):
+    acc += shared_A[row, kk] * shared_B[kk, col]
+  __syncthreads()</code></pre>
+        <p>这样 block 内线程会从 shared memory 复用 A/B 数据，而不是每次都打到 HBM。</p>
+        <div class="blue">shared memory 不是免费午餐。要关注 bank conflict、对齐、padding、load vectorization，以及 shared memory 占用对 occupancy 的影响。</div>
+        <h3>5.1 Coalesced global load</h3>
+        <p>从 HBM 搬到 shared 时，首先要让 global memory load 合并。常见做法是让每个线程搬连续的 16 bytes，例如 <code>float4</code>、<code>int4</code> 或等价 vectorized load。这里的 16B 是单线程指令宽度和自然对齐要求；32 个 lane 合起来会请求 512B，但这 512B 不会成为一个单独的 512B transaction。当前 CUDA 文档对 Compute Capability 6.0 及之后的通用解释，是硬件按覆盖到的 32B segment 数量合并请求。</p>
+        <div class="code-label">Concept sketch</div>
+        <pre><code>// 概念示意：每个线程搬 16B
+int lane = threadIdx.x % 32;       // 当前线程在 warp 内的编号
+int vec_id = block_thread_id;      // CTA 内连续的线性线程编号
+
+const char* src = reinterpret_cast&lt;const char*&gt;(global_ptr) + vec_id * 16;
+char* dst = reinterpret_cast&lt;char*&gt;(shared_ptr) + vec_id * 16;
+
+// debug 时检查实际地址，而不只是检查 cudaMalloc 返回的基地址
+assert((reinterpret_cast&lt;uintptr_t&gt;(src) &amp; 0xF) == 0);
+assert((reinterpret_cast&lt;uintptr_t&gt;(dst) &amp; 0xF) == 0);
+
+uint4 x = *reinterpret_cast&lt;const uint4*&gt;(src);  // 16B global load
+*reinterpret_cast&lt;uint4*&gt;(dst) = x;              // 16B shared store</code></pre>
+        <p><code>uint4</code> 由 4 个 32-bit 无符号整数组成，因此 <code>sizeof(uint4) = 4 * 4B = 16B</code>。<code>vec_id</code> 每增加 1，地址增加 16B；只要起始地址 16B 对齐，连续线程的每次 vector load 就都满足 16B 对齐。上面的 <code>lane</code> 在简化代码里没有参与地址计算，它只是提示真实 kernel 通常还会用 lane id 设计 warp 内的数据分工。</p>
+        <div class="formula">addr(vec_id) = base_addr + vec_id * 16；16B aligned ⇔ addr(vec_id) % 16 == 0</div>
+        <div class="warn"><code>reinterpret_cast&lt;uint4*&gt;</code> 不会把一个未对齐地址“变对齐”。它只是要求编译器把该地址当作 <code>uint4*</code> 使用。真正要检查的是加入 row、leading dimension、tile offset 后的有效地址；不满足自然对齐时，应走 scalar/masked fallback，或者调整 layout 和 padding。</div>
+
+        <h4>5.1.1 从矩阵下标判断 16B 对齐</h4>
+        <p>对 row-major 矩阵，线程从 <code>A[row, col]</code> 开始搬运时，有效字节地址是：</p>
+        <div class="formula">effective_addr = base(A) + (row * lda + col) * sizeof(T)</div>
+        <p>如果 <code>base(A)</code> 已经 16B 对齐，那么只需继续判断 <code>(row * lda + col) * sizeof(T)</code> 是否为 16 的倍数。注意：设备分配返回的基地址通常已经满足较强对齐，但 subview、切片、tile 起点和非整齐的 leading dimension 仍然可能破坏有效地址的对齐。</p>
+        <table>
+          <thead><tr><th>数据类型</th><th>元素大小</th><th>一次 16B load</th><th>元素 offset 条件</th></tr></thead>
+          <tbody>
+            <tr><td>FP32 / INT32</td><td>4B</td><td>4 个元素</td><td><code>(row * lda + col) % 4 == 0</code></td></tr>
+            <tr><td>FP16 / BF16</td><td>2B</td><td>8 个元素</td><td><code>(row * lda + col) % 8 == 0</code></td></tr>
+            <tr><td>FP8 / INT8</td><td>1B</td><td>16 个元素</td><td><code>(row * lda + col) % 16 == 0</code></td></tr>
+          </tbody>
+        </table>
+        <div class="code-label">Concept sketch · BF16 alignment</div>
+        <pre><code>// A 是 row-major BF16，base(A) 已满足 16B 对齐
+const __nv_bfloat16* src = A + row * lda + k0;
+bool aligned_16b =
+    (reinterpret_cast&lt;uintptr_t&gt;(src) &amp; 0xF) == 0;
+
+// lda=128、k0 是 8 的倍数：任意 row 都满足 16B 对齐
+// (row * 128 + k0) * 2B 是 16B 的倍数
+
+// lda=130、row=1、k0=0：第二行行首没有 16B 对齐
+// (1 * 130 + 0) * 2B = 260B，260 % 16 = 4</code></pre>
+        <p>因此，高性能 kernel 往往会把 <code>lda</code> padding 到 vector width 的整数倍，让 mainloop 走对齐的 16B load；对矩阵开头、结尾或 K-tail 中不满足条件的元素，再使用 masked load、标量 load，或者单独的 fallback kernel。</p>
+
+        <h4 id="alignment-levels">5.1.2 16B、32B、128B 和 512B 分别是什么</h4>
+        <p><strong>先给结论：</strong>warp 在这段代码里总共请求 512B，但 512B 只是 payload，不是 transaction size，所以没有“warp 首地址必须 512B 对齐”的规则。对齐要求应该跟它所属的层级一起读。</p>
+        <div class="alignment-levels">
+          <div class="alignment-level"><strong>单个 lane</strong><span class="value">16B</span><code>uint4</code> load 的数据宽度和自然对齐。每个线程的实际地址必须是 16 的倍数。</div>
+          <div class="alignment-level"><strong>Warp payload</strong><span class="value">32 × 16B = 512B</span>32 个 lane 在一条指令里合计需要的数据量。它描述“要多少数据”，不描述“一次搬多少”。</div>
+          <div class="alignment-level"><strong>Global transaction</strong><span class="value">32B</span>当前 CUDA 文档对 Compute Capability 6.0+ 的通用 coalescing 模型。warp 请求会拆成覆盖这些地址所需的若干 32B transaction。</div>
+          <div class="alignment-level"><strong>Cache line / tile</strong><span class="value">常见 128B</span>可用于 L1/cache-line、旧架构 segment 或 GEMM tile/stage 的强化对齐，但不是 warp 的统一硬性要求。</div>
+        </div>
+
+        <h5>5.1.2.1 为什么 512B payload 不要求 512B 对齐</h5>
+        <p>一条 warp load 发出后，coalescer 会统计 32 个 lane 的地址覆盖了多少个 transaction segment，而不是把所有 lane 拼成一个 512B 原子 transaction。对于连续的 16B-per-lane 访问：</p>
+        <div class="formula">lane L 访问 [base + 16L, base + 16L + 15]；warp 覆盖 [base, base + 511]</div>
+        <div class="formula">32B transaction 数 = floor((base + 511) / 32) - floor(base / 32) + 1</div>
+        <p>只要 <code>base % 32 == 0</code>，512B 连续范围就正好覆盖 <code>512 / 32 = 16</code> 个 transaction。把 base 从 128B 对齐进一步提高到 512B 对齐，并不会把 16 个 transaction 继续减少。</p>
+        <table>
+          <thead><tr><th>Warp 首地址</th><th>满足的对齐</th><th>访问范围</th><th>32B transaction</th><th>覆盖的 128B line</th></tr></thead>
+          <tbody>
+            <tr><td><code>0x080</code></td><td>16B / 32B / 128B；不是 512B</td><td><code>0x080...0x27F</code></td><td>16</td><td>4</td></tr>
+            <tr><td><code>0x200</code></td><td>16B / 32B / 128B / 512B</td><td><code>0x200...0x3FF</code></td><td>16</td><td>4</td></tr>
+            <tr><td><code>0x020</code></td><td>16B / 32B；不是 128B</td><td><code>0x020...0x21F</code></td><td>16</td><td>5</td></tr>
+            <tr><td><code>0x010</code></td><td>只有 16B；不是 32B</td><td><code>0x010...0x20F</code></td><td>17</td><td>5</td></tr>
+          </tbody>
+        </table>
+
+        <div class="transaction-case">
+          <div class="transaction-case-title">Case A：base = 0x080，128B 对齐但不是 512B 对齐</div>
+          <div class="transaction-case-meta">512B payload 正好占 16 个 32B segment；每 4 格组成一个 128B line，共 4 条 line。</div>
+          <div class="bank-scroll">
+            <div class="transaction-strip count-16">
+              <div class="transaction-cell">T0<br>080-09F</div><div class="transaction-cell">T1<br>0A0-0BF</div><div class="transaction-cell">T2<br>0C0-0DF</div><div class="transaction-cell">T3<br>0E0-0FF</div>
+              <div class="transaction-cell alt">T4<br>100-11F</div><div class="transaction-cell alt">T5<br>120-13F</div><div class="transaction-cell alt">T6<br>140-15F</div><div class="transaction-cell alt">T7<br>160-17F</div>
+              <div class="transaction-cell">T8<br>180-19F</div><div class="transaction-cell">T9<br>1A0-1BF</div><div class="transaction-cell">T10<br>1C0-1DF</div><div class="transaction-cell">T11<br>1E0-1FF</div>
+              <div class="transaction-cell alt">T12<br>200-21F</div><div class="transaction-cell alt">T13<br>220-23F</div><div class="transaction-cell alt">T14<br>240-25F</div><div class="transaction-cell alt">T15<br>260-27F</div>
+            </div>
+          </div>
+          <div class="transaction-summary"><span>16 × 32B transaction</span><span>4 × 128B line</span><span>0 个额外 segment</span></div>
+        </div>
+
+        <div class="transaction-case">
+          <div class="transaction-case-title">Case B：base = 0x010，只满足每线程 16B 对齐</div>
+          <div class="transaction-case-meta">lane 0 从一个 32B segment 的中间开始，warp 末尾也落在另一个 segment 的前半段，所以首尾各有半个 transaction 没被充分利用。</div>
+          <div class="bank-scroll">
+            <div class="transaction-strip count-17">
+              <div class="transaction-cell partial">T0<br>000-01F<br>只用后16B</div>
+              <div class="transaction-cell">T1<br>020-03F</div><div class="transaction-cell">T2<br>040-05F</div><div class="transaction-cell">T3<br>060-07F</div><div class="transaction-cell">T4<br>080-09F</div>
+              <div class="transaction-cell">T5<br>0A0-0BF</div><div class="transaction-cell">T6<br>0C0-0DF</div><div class="transaction-cell">T7<br>0E0-0FF</div><div class="transaction-cell">T8<br>100-11F</div>
+              <div class="transaction-cell">T9<br>120-13F</div><div class="transaction-cell">T10<br>140-15F</div><div class="transaction-cell">T11<br>160-17F</div><div class="transaction-cell">T12<br>180-19F</div>
+              <div class="transaction-cell">T13<br>1A0-1BF</div><div class="transaction-cell">T14<br>1C0-1DF</div><div class="transaction-cell">T15<br>1E0-1FF</div>
+              <div class="transaction-cell partial">T16<br>200-21F<br>只用前16B</div>
+            </div>
+          </div>
+          <div class="transaction-summary"><span>17 × 32B transaction</span><span>5 × 128B line</span><span>多覆盖 32B segment</span></div>
+        </div>
+        <div class="blue"><strong>因此答案是：</strong><code>0x080</code> 虽然不是 512B 对齐，但已经落在 32B transaction 边界上，所以和 <code>0x200</code> 一样只需要 16 个 transaction。512B 对齐没有进一步减少请求数量。</div>
+
+        <h5>5.1.2.2 那为什么 GEMM 里仍经常看到 128B 对齐</h5>
+        <p>128B 属于更高一级的布局选择，而不是由 <code>32 lanes × 16B</code> 推导出来的 warp 对齐要求。它常见有三个原因：</p>
+        <ol>
+          <li><strong>Cache-line / segment 边界：</strong>部分旧架构和文档用 128B L1 segment 解释 coalescing；即使当前数据访问单元按 32B 计算，128B 对齐也能让四个连续 32B sector 自然落入同一条 128B line。</li>
+          <li><strong>Tile 和 pipeline stage 易于管理：</strong>GEMM 会反复搬运 A/B tile。让每行或每个 stage 从 128B 边界开始，地址计算、cache-line 利用、shared layout 和异步流水线通常更规整。</li>
+          <li><strong>历史 API 性能指导：</strong>部分旧版 <code>cuda::memcpy_async</code> 文档曾建议 global/shared 都按 128B 对齐。当前 Cooperative Groups 文档则推荐 16B，因此这不是跨版本、跨 API 的统一硬规则。</li>
+        </ol>
+        <p><code>base=0x020</code> 是一个有用的反例：它已经 32B 对齐，因此仍是最少的 16 个 32B transaction；但 512B 范围会跨 5 条 128B line。也就是说，128B 对齐可能改善 cache-line/tile 组织，却不等于它是 coalescing 的最低门槛。</p>
+
+        <h5>5.1.2.3 Async copy 应该检查哪种对齐</h5>
+        <p>低层 <code>cp.async</code> 家族按线程支持 4B、8B、16B copy，指针至少要满足所选 copy size 的自然对齐。对于本节每线程 16B 的写法，首先必须证明 global source 和 shared destination 都满足 16B 对齐。</p>
+        <div class="formula">必须满足：src_lane % 16 == 0 且 dst_lane % 16 == 0</div>
+        <p>至于 tile 是否进一步 32B、128B 或更高对齐，要看具体 CUDA 版本、API、架构以及使用的是 <code>cp.async</code>、Cooperative Groups、TMA 还是其他 copy atom。不要把某个 API 某一版文档的“最佳性能建议”改写成所有 warp load 的硬件要求。</p>
+
+        <h5>5.1.2.4 实际写 kernel 时按这个顺序判断</h5>
+        <ol>
+          <li>检查每个 lane 的实际地址：16B vector load 必须满足 <code>addr % 16 == 0</code>。</li>
+          <li>检查 lane 间地址是否连续，确保请求能被 coalescer 合并。</li>
+          <li>在当前 32B transaction 模型下，检查 warp 首地址是否满足 <code>base % 32 == 0</code>，避免首尾多覆盖一个 segment。</li>
+          <li>把 128B 当作常见的 tile/cache-line 强化对齐，再通过 profile 判断它是否有额外收益。</li>
+          <li>只有具体 copy API、TMA descriptor 或自定义 allocator 明确要求时，才继续要求 256B、512B 等更强对齐；不要从 warp payload 大小反推对齐要求。</li>
+        </ol>
+        <div class="note">进一步阅读：<a href="https://docs.nvidia.com/cuda/cuda-programming-guide/02-basics/writing-cuda-kernels.html#coalesced-global-memory-access">当前 CUDA Programming Guide：Coalesced Global Memory Access</a>；<a href="https://docs.nvidia.com/cuda/cuda-programming-guide/04-special-topics/cooperative-groups.html#memcpy-async-alignment-requirements">Cooperative Groups：Memcpy Async Alignment Requirements</a>。</div>
+
+        <h3 id="bank-conflict">5.2 Bank conflict 是什么</h3>
+        <p>Bank conflict 不是“多个线程同时访问 shared memory”这么简单。真正的判断条件是：<strong>同一个 warp 发出一次 shared memory 指令时，是否有多个 lane 访问了同一个 bank 中的不同地址</strong>。如果是，硬件就要把这次请求拆成多轮；如果 32 个 lane 的地址落到 32 个不同 bank，则这些 bank 可以并行服务。</p>
+        <div class="note">下面使用 NVIDIA Compute Capability 5.x 及之后常用的教学模型：shared memory 有 32 个 bank，每个 bank 每周期提供一个 32-bit word 的带宽，连续 32-bit word 依次映射到 bank 0...31。更宽的 load 会被拆成多个 transaction 分析，具体端口和调度细节随架构变化。AMD LDS 的思想相近，但 bank 数、wave 大小和一次 LDS 指令的分相规则可能不同，不能把本节的 32-lane 公式逐字照搬。</div>
+
+        <h4>5.2.1 Bank 到底是什么：先看 shared memory 的硬件模型</h4>
+        <p>从 CUDA 程序看，shared memory 是一个普通的线性地址空间；你声明的是数组或 byte buffer，并不会手工选择 bank。硬件为了让一个 warp 的多个地址能够并行访问，把这片片上 SRAM 在逻辑上组织成 32 个可同时工作的带宽分区，这些分区就是 <strong>bank</strong>。</p>
+        <p>可以把一次 shared load 想成下面的流水：warp 提供最多 32 个 lane address；地址解码器从每个地址里算出 bank id 和 bank 内位置；路由网络把请求送到 32 个 bank。不同 bank 可以并行返回，同一 bank 的不同位置则需要拆成多轮。</p>
+        <div class="diagram">
+          <div class="diagram-title">概念硬件图：Warp → 地址解码与路由 → 32 个 Shared Memory Bank</div>
+          <div class="bank-scroll">
+            <div class="bank-hardware-pipeline">
+              <div class="hardware-stage">
+                <div class="hardware-stage-title">Warp 发出一条 shared-memory 指令</div>
+                <div class="hardware-lanes">
+                  <div class="hardware-lane">L0 addr</div><div class="hardware-lane">L1 addr</div><div class="hardware-lane">L2 addr</div><div class="hardware-lane">L3 addr</div>
+                  <div class="hardware-lane">L4 addr</div><div class="hardware-lane">L5 addr</div><div class="hardware-lane">L6 addr</div><div class="hardware-lane">L7 addr</div>
+                  <div class="hardware-lane">...</div><div class="hardware-lane">L29 addr</div><div class="hardware-lane">L30 addr</div><div class="hardware-lane">L31 addr</div>
+                </div>
+              </div>
+              <div class="hardware-arrow">→</div>
+              <div class="hardware-stage">
+                <div class="hardware-stage-title">地址解码器 + 32-way 路由</div>
+                <div class="decoder-formula">word = addr >> 2</div>
+                <div class="decoder-formula">bank = word &amp; 0x1F</div>
+                <div class="decoder-formula">depth = word >> 5</div>
+                <p class="hardware-stage-note">低位选择 bank，高位选择该 bank 内的 32-bit word</p>
+              </div>
+              <div class="hardware-arrow">→</div>
+              <div class="hardware-stage">
+                <div class="hardware-stage-title">32 个可并行服务的 bank</div>
+                <div class="bank-port-grid">
+                  <div class="bank-port">B0</div><div class="bank-port">B1</div><div class="bank-port">B2</div><div class="bank-port">B3</div><div class="bank-port">B4</div><div class="bank-port">B5</div><div class="bank-port">B6</div><div class="bank-port">B7</div>
+                  <div class="bank-port">B8</div><div class="bank-port">B9</div><div class="bank-port">B10</div><div class="bank-port">B11</div><div class="bank-port">B12</div><div class="bank-port">B13</div><div class="bank-port">B14</div><div class="bank-port">B15</div>
+                  <div class="bank-port">B16</div><div class="bank-port">B17</div><div class="bank-port">B18</div><div class="bank-port">B19</div><div class="bank-port">B20</div><div class="bank-port">B21</div><div class="bank-port">B22</div><div class="bank-port">B23</div>
+                  <div class="bank-port">B24</div><div class="bank-port">B25</div><div class="bank-port">B26</div><div class="bank-port">B27</div><div class="bank-port">B28</div><div class="bank-port">B29</div><div class="bank-port">B30</div><div class="bank-port">B31</div>
+                </div>
+                <p class="hardware-stage-note">教学模型：每个 bank 每周期提供一个 32-bit word 的带宽</p>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <p>Bank 不是只保存一个 word。每个 bank 内部还有很多位置。连续地址会横向铺到 B0...B31，铺满后再回到 B0 的下一个 depth。下面只画前 8 个 bank；真实硬件同一行还有 B8...B31。</p>
+        <div class="diagram">
+          <div class="diagram-title">Shared memory 的“bank × depth”视图：橙色列都是 Bank 0，但地址不同</div>
+          <div class="bank-scroll">
+            <div class="bank-array">
+              <div class="bank-array-cell axis">内部位置</div><div class="bank-array-cell axis">Bank 0</div><div class="bank-array-cell axis">Bank 1</div><div class="bank-array-cell axis">Bank 2</div><div class="bank-array-cell axis">Bank 3</div><div class="bank-array-cell axis">Bank 4</div><div class="bank-array-cell axis">Bank 5</div><div class="bank-array-cell axis">Bank 6</div><div class="bank-array-cell axis">Bank 7</div>
+              <div class="bank-array-cell axis">depth 0</div><div class="bank-array-cell same-bank">word 0<br>addr 0B</div><div class="bank-array-cell">word 1<br>addr 4B</div><div class="bank-array-cell">word 2<br>addr 8B</div><div class="bank-array-cell">word 3<br>addr 12B</div><div class="bank-array-cell">word 4<br>addr 16B</div><div class="bank-array-cell">word 5<br>addr 20B</div><div class="bank-array-cell">word 6<br>addr 24B</div><div class="bank-array-cell">word 7<br>addr 28B</div>
+              <div class="bank-array-cell axis">depth 1</div><div class="bank-array-cell same-bank">word 32<br>addr 128B</div><div class="bank-array-cell">word 33<br>addr 132B</div><div class="bank-array-cell">word 34<br>addr 136B</div><div class="bank-array-cell">word 35<br>addr 140B</div><div class="bank-array-cell">word 36<br>addr 144B</div><div class="bank-array-cell">word 37<br>addr 148B</div><div class="bank-array-cell">word 38<br>addr 152B</div><div class="bank-array-cell">word 39<br>addr 156B</div>
+              <div class="bank-array-cell axis">depth 2</div><div class="bank-array-cell same-bank">word 64<br>addr 256B</div><div class="bank-array-cell">word 65<br>addr 260B</div><div class="bank-array-cell">word 66<br>addr 264B</div><div class="bank-array-cell">word 67<br>addr 268B</div><div class="bank-array-cell">word 68<br>addr 272B</div><div class="bank-array-cell">word 69<br>addr 276B</div><div class="bank-array-cell">word 70<br>addr 280B</div><div class="bank-array-cell">word 71<br>addr 284B</div>
+              <div class="bank-array-cell axis">depth 3</div><div class="bank-array-cell same-bank">word 96<br>addr 384B</div><div class="bank-array-cell">word 97<br>addr 388B</div><div class="bank-array-cell">word 98<br>addr 392B</div><div class="bank-array-cell">word 99<br>addr 396B</div><div class="bank-array-cell">word 100<br>addr 400B</div><div class="bank-array-cell">word 101<br>addr 404B</div><div class="bank-array-cell">word 102<br>addr 408B</div><div class="bank-array-cell">word 103<br>addr 412B</div>
+            </div>
+          </div>
+        </div>
+        <div class="formula">32-bit 对齐地址中：address bits [1:0] 是 byte-in-word；bits [6:2] 选择 32 个 bank；bits [7+] 选择 bank 内 depth</div>
+        <p>BF16/FP16 元素只有 2B，所以两个相邻元素位于同一个 32-bit bank word；FP8/INT8 则一个 word 可容纳四个元素。真实 kernel 常使用 packed/vector load、<code>ldmatrix</code> 或更宽 transaction，分析时要把实际指令拆成它触及的 32-bit bank word，不能机械地把“一个元素”当成“一个 bank”。</p>
+        <div class="warn">图里的 <code>depth</code> 是为了理解硬件地址映射而使用的概念名称，不是 GEMM 矩阵的 row，也不是 CUDA API 暴露出来的可编程维度。程序仍然只看到一段线性 shared address。</div>
+
+        <p>把路由结果分成三种情况，Bank conflict 的定义就很直观：</p>
+        <div class="bank-scenarios">
+          <div class="bank-scenario">
+            <div class="bank-scenario-title ok">无冲突：不同 bank</div>
+            <div class="bank-route"><span>L0: word0</span><span class="route-arrow">→</span><span>B0 / depth0</span></div>
+            <div class="bank-route"><span>L1: word1</span><span class="route-arrow">→</span><span>B1 / depth0</span></div>
+            <div class="bank-route"><span>L2: word2</span><span class="route-arrow">→</span><span>B2 / depth0</span></div>
+            <p>每个 bank 只收到一个地址，可以并行服务。</p>
+          </div>
+          <div class="bank-scenario">
+            <div class="bank-scenario-title conflict">Conflict：同 bank，不同地址</div>
+            <div class="bank-route"><span>L0: word0</span><span class="route-arrow">→</span><span>B0 / depth0</span></div>
+            <div class="bank-route"><span>L1: word32</span><span class="route-arrow">→</span><span>B0 / depth1</span></div>
+            <div class="bank-route"><span>L2: word64</span><span class="route-arrow">→</span><span>B0 / depth2</span></div>
+            <p>B0 一次收到多个不同位置，需要拆分或 replay。</p>
+          </div>
+          <div class="bank-scenario">
+            <div class="bank-scenario-title broadcast">Broadcast：同 bank，同地址</div>
+            <div class="bank-route"><span>L0: word0</span><span class="route-arrow">→</span><span>B0 / depth0</span></div>
+            <div class="bank-route"><span>L1: word0</span><span class="route-arrow">→</span><span>B0 / depth0</span></div>
+            <div class="bank-route"><span>L2: word0</span><span class="route-arrow">→</span><span>B0 / depth0</span></div>
+            <p>地址完全相同，读取结果可以广播给多个 lane。</p>
+          </div>
+        </div>
+        <div class="blue"><strong>一句话心智模型：</strong>Bank 像 32 条可以并行工作的 shared-memory 服务通道。冲突不是“走了同一条通道”，而是“同一周期要这条通道返回多个不同位置”；请求同一个位置则可以广播。</div>
+
+        <h4>5.2.2 地址怎样映射到 bank</h4>
+        <div class="formula">word_index = byte_address / 4；bank_id = word_index % 32</div>
+        <p>因此前 32 个 32-bit word 分别进入 bank 0 到 bank 31；第 32 个 word 又回到 bank 0。Bank 是交错编址，不是“bank 0 存一整段地址、bank 1 再存下一整段”。</p>
+        <div class="diagram">
+          <div class="diagram-title">连续 32-bit word 在 32 个 bank 中轮转</div>
+          <div class="bank-scroll">
+            <div class="bank-cycle">
+              <div class="bank-word">word 0<br>B0</div><div class="bank-word">word 1<br>B1</div><div class="bank-word">word 2<br>B2</div><div class="bank-word">word 3<br>B3</div>
+              <div class="bank-word">word 4<br>B4</div><div class="bank-word">word 5<br>B5</div><div class="bank-word">word 6<br>B6</div><div class="bank-word">word 7<br>B7</div>
+              <div class="bank-word">word 8<br>B8</div><div class="bank-word">word 9<br>B9</div><div class="bank-word">word 10<br>B10</div><div class="bank-word">word 11<br>B11</div>
+              <div class="bank-word">word 12<br>B12</div><div class="bank-word">word 13<br>B13</div><div class="bank-word">word 14<br>B14</div><div class="bank-word">word 15<br>B15</div>
+              <div class="bank-word">word 16<br>B16</div><div class="bank-word">word 17<br>B17</div><div class="bank-word">word 18<br>B18</div><div class="bank-word">word 19<br>B19</div>
+              <div class="bank-word">word 20<br>B20</div><div class="bank-word">word 21<br>B21</div><div class="bank-word">word 22<br>B22</div><div class="bank-word">word 23<br>B23</div>
+              <div class="bank-word">word 24<br>B24</div><div class="bank-word">word 25<br>B25</div><div class="bank-word">word 26<br>B26</div><div class="bank-word">word 27<br>B27</div>
+              <div class="bank-word">word 28<br>B28</div><div class="bank-word">word 29<br>B29</div><div class="bank-word">word 30<br>B30</div><div class="bank-word">word 31<br>B31</div>
+              <div class="bank-word cycle">word 32<br>又回到 B0</div><div class="bank-word cycle">word 33<br>又回到 B1</div>
+            </div>
+          </div>
+        </div>
+        <div class="two-col">
+          <div class="card"><div class="mini-title">Conflict</div>多个 lane 落到同一 bank，且读取的是不同 word。例如 lane 0 读 word 0、lane 1 读 word 32：两者都是 B0，但地址不同，需要拆开。</div>
+          <div class="card"><div class="mini-title">Broadcast 例外</div>多个 lane 读取完全相同的 shared address 时，硬件可以广播该 word，不算 bank conflict。“同 bank”不够，还要看是不是“不同地址”。</div>
+        </div>
+
+        <h4>5.2.3 把问题放回 GEMM：一个 warp 读取 A 的同一列</h4>
+        <p>考虑一个教学用的 warp 映射。把两个 BF16 打包成一个 32-bit word，shared A tile 记作 <code>A_pack[32][32]</code>；它在 K 方向覆盖 64 个 BF16。warp 的 lane <code>r</code> 负责输出列 <code>n0</code> 上的不同行，因此在某个固定 <code>k_pair</code> 上执行：</p>
+        <div class="formula">lane r：C[r, n0] += A_pack[r, k_pair] * B_pack[k_pair, n0]</div>
+        <p>当 <code>k_pair=0</code> 时，lane 0...31 要读取 A tile 的同一逻辑列 <code>A_pack[0...31][0]</code>。B 侧所有 lane 读取的是完全相同的 <code>B_pack[0][n0]</code>，可以 broadcast；真正出问题的是 A 侧“同列、不同地址”的读取。</p>
+        <div class="diagram">
+          <div class="diagram-title">一个 K step：A 的纵向读取 × B 的广播 → 更新 C 的一列</div>
+          <div class="bank-scroll">
+            <div class="gemm-bank-flow">
+              <div class="gemm-tile">
+                <div class="gemm-tile-title">A_pack[32][32]：每个 lane 读一行的 k0</div>
+                <div class="gemm-tile-row"><span class="axis">lane</span><span class="axis">k0</span><span class="axis">k1</span><span class="axis">...</span><span class="axis">k31</span></div>
+                <div class="gemm-tile-row"><span class="axis">L0 / r0</span><span class="focus-a">A[0,0]</span><span>A[0,1]</span><span>...</span><span>A[0,31]</span></div>
+                <div class="gemm-tile-row"><span class="axis">L1 / r1</span><span class="focus-a">A[1,0]</span><span>A[1,1]</span><span>...</span><span>A[1,31]</span></div>
+                <div class="gemm-tile-row"><span class="axis">L2 / r2</span><span class="focus-a">A[2,0]</span><span>A[2,1]</span><span>...</span><span>A[2,31]</span></div>
+                <div class="gemm-tile-row"><span class="axis">L3 / r3</span><span class="focus-a">A[3,0]</span><span>A[3,1]</span><span>...</span><span>A[3,31]</span></div>
+                <div class="gemm-tile-row"><span class="axis">...</span><span class="focus-a">...</span><span>...</span><span>...</span><span>...</span></div>
+                <div class="gemm-tile-row"><span class="axis">L31 / r31</span><span class="focus-a">A[31,0]</span><span>A[31,1]</span><span>...</span><span>A[31,31]</span></div>
+              </div>
+              <div class="gemm-op">×</div>
+              <div class="gemm-tile">
+                <div class="gemm-tile-title">B_pack：同一个 word 广播</div>
+                <div class="gemm-tile-row"><span class="axis">k</span><span class="axis">n0</span><span class="axis">n1</span><span class="axis">...</span><span class="axis">n31</span></div>
+                <div class="gemm-tile-row"><span class="axis">k0</span><span class="focus-b">B[0,n0]</span><span>B[0,n1]</span><span>...</span><span>B[0,n31]</span></div>
+                <div class="gemm-tile-row"><span class="axis">k1</span><span>B[1,n0]</span><span>B[1,n1]</span><span>...</span><span>B[1,n31]</span></div>
+                <div class="gemm-tile-row"><span class="axis">...</span><span>...</span><span>...</span><span>...</span><span>...</span></div>
+                <div class="gemm-tile-row"><span class="axis">k31</span><span>B[31,n0]</span><span>B[31,n1]</span><span>...</span><span>B[31,n31]</span></div>
+              </div>
+              <div class="gemm-op">→</div>
+              <div class="gemm-tile">
+                <div class="gemm-tile-title">C：每个 lane 更新不同输出行</div>
+                <div class="gemm-tile-row"><span class="axis">lane</span><span class="axis">n0</span><span class="axis">n1</span><span class="axis">...</span><span class="axis">n31</span></div>
+                <div class="gemm-tile-row"><span class="axis">L0 / r0</span><span class="focus-c">C[0,n0]</span><span>C[0,n1]</span><span>...</span><span>C[0,n31]</span></div>
+                <div class="gemm-tile-row"><span class="axis">L1 / r1</span><span class="focus-c">C[1,n0]</span><span>C[1,n1]</span><span>...</span><span>C[1,n31]</span></div>
+                <div class="gemm-tile-row"><span class="axis">L2 / r2</span><span class="focus-c">C[2,n0]</span><span>C[2,n1]</span><span>...</span><span>C[2,n31]</span></div>
+                <div class="gemm-tile-row"><span class="axis">L3 / r3</span><span class="focus-c">C[3,n0]</span><span>C[3,n1]</span><span>...</span><span>C[3,n31]</span></div>
+                <div class="gemm-tile-row"><span class="axis">...</span><span class="focus-c">...</span><span>...</span><span>...</span><span>...</span></div>
+                <div class="gemm-tile-row"><span class="axis">L31 / r31</span><span class="focus-c">C[31,n0]</span><span>C[31,n1]</span><span>...</span><span>C[31,n31]</span></div>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <h4>5.2.4 普通 row-major layout 为什么产生 32-way conflict</h4>
+        <p><code>A_pack[32][32]</code> 的一行正好是 32 个 32-bit word。普通 row-major 下：</p>
+        <div class="formula">word_index(L) = L * 32 + k_pair；bank(L) = (L * 32 + k_pair) % 32 = k_pair</div>
+        <p>固定 <code>k_pair=0</code> 后，无论 lane 是多少，bank 都是 0。每个 lane 读的是不同 row，因此地址不同，不能 broadcast；硬件必须把一次 warp request 拆成最多 32 轮 conflict-free request，这就是 32-way bank conflict。</p>
+        <table>
+          <thead><tr><th>Lane</th><th>逻辑元素</th><th>32-bit word index</th><th>相对 byte address</th><th>Bank</th></tr></thead>
+          <tbody>
+            <tr><td>L0</td><td><code>A_pack[0][0]</code></td><td>0</td><td>0B</td><td>B0</td></tr>
+            <tr><td>L1</td><td><code>A_pack[1][0]</code></td><td>32</td><td>128B</td><td>B0</td></tr>
+            <tr><td>L2</td><td><code>A_pack[2][0]</code></td><td>64</td><td>256B</td><td>B0</td></tr>
+            <tr><td>L3</td><td><code>A_pack[3][0]</code></td><td>96</td><td>384B</td><td>B0</td></tr>
+            <tr><td>...</td><td>...</td><td>...</td><td>...</td><td>B0</td></tr>
+            <tr><td>L31</td><td><code>A_pack[31][0]</code></td><td>992</td><td>3968B</td><td>B0</td></tr>
+          </tbody>
+        </table>
+        <div class="diagram">
+          <div class="diagram-title">普通 layout：32 个 lane 全部落到 B0，但访问 32 个不同地址</div>
+          <div class="bank-scroll">
+            <div class="lane-map-grid">
+              <div class="lane-map-cell conflict">L0 → B0</div><div class="lane-map-cell conflict">L1 → B0</div><div class="lane-map-cell conflict">L2 → B0</div><div class="lane-map-cell conflict">L3 → B0</div>
+              <div class="lane-map-cell conflict">L4 → B0</div><div class="lane-map-cell conflict">L5 → B0</div><div class="lane-map-cell conflict">L6 → B0</div><div class="lane-map-cell conflict">L7 → B0</div>
+              <div class="lane-map-cell conflict">L8 → B0</div><div class="lane-map-cell conflict">L9 → B0</div><div class="lane-map-cell conflict">L10 → B0</div><div class="lane-map-cell conflict">L11 → B0</div>
+              <div class="lane-map-cell conflict">L12 → B0</div><div class="lane-map-cell conflict">L13 → B0</div><div class="lane-map-cell conflict">L14 → B0</div><div class="lane-map-cell conflict">L15 → B0</div>
+              <div class="lane-map-cell conflict">L16 → B0</div><div class="lane-map-cell conflict">L17 → B0</div><div class="lane-map-cell conflict">L18 → B0</div><div class="lane-map-cell conflict">L19 → B0</div>
+              <div class="lane-map-cell conflict">L20 → B0</div><div class="lane-map-cell conflict">L21 → B0</div><div class="lane-map-cell conflict">L22 → B0</div><div class="lane-map-cell conflict">L23 → B0</div>
+              <div class="lane-map-cell conflict">L24 → B0</div><div class="lane-map-cell conflict">L25 → B0</div><div class="lane-map-cell conflict">L26 → B0</div><div class="lane-map-cell conflict">L27 → B0</div>
+              <div class="lane-map-cell conflict">L28 → B0</div><div class="lane-map-cell conflict">L29 → B0</div><div class="lane-map-cell conflict">L30 → B0</div><div class="lane-map-cell conflict">L31 → B0</div>
+            </div>
+          </div>
+          <div class="bank-result">
+            <div class="bank-result-label">Bank 0<br>32 个不同 word</div>
+            <div class="bank-result-body">
+              <span class="access-chip conflict">L0@0B</span><span class="access-chip conflict">L1@128B</span><span class="access-chip conflict">L2@256B</span><span class="access-chip conflict">L3@384B</span><span class="access-chip conflict">...</span><span class="access-chip conflict">L31@3968B</span>
+            </div>
+          </div>
+        </div>
+        <div class="warn">不要把这个 A 访问和 B 的读取混为一谈：32 个 lane 都读同一个 <code>B_pack[0][n0]</code> 时是同地址 broadcast；32 个 lane 读 <code>A_pack[0...31][0]</code> 时虽然 bank 相同，但地址不同，所以是 conflict。</div>
+
+        <h4>5.2.5 Swizzle：不改逻辑矩阵，只改物理地址</h4>
+        <p>Swizzle 的核心是对 shared memory 的地址做一个可逆置换。写入和读取都使用同一映射，所以数学上仍然是原来的 <code>A[row][col]</code>；只是逻辑列不再总是落在相同的物理列和 bank。为了把原理画清楚，先使用最简单的 32-bit word 级 XOR：</p>
+        <div class="code-label">Concept sketch · word-level XOR swizzle</div>
+        <pre><code>// 教学映射：tile width 是 32 个 32-bit word
+physical_col = logical_col ^ row;
+
+// global -> shared：把逻辑元素写到置换后的物理位置
+smem[row][physical_col] = A_pack[row][logical_col];
+
+// shared -> register：用同一映射找回原来的逻辑元素
+x = smem[row][logical_col ^ row];</code></pre>
+        <div class="diagram">
+          <div class="diagram-title">8×8 裁剪图：橙色都表示逻辑 k0；Swizzle 后它从竖直一列变成物理对角线</div>
+          <div class="bank-layout-pair">
+            <div class="bank-layout-panel">
+              <div class="mini-title">普通 row-major：logical k0 永远位于 physical p0</div>
+              <div class="bank-scroll">
+                <div class="swizzle-matrix">
+                  <div class="swizzle-cell axis"></div><div class="swizzle-cell axis">p0</div><div class="swizzle-cell axis">p1</div><div class="swizzle-cell axis">p2</div><div class="swizzle-cell axis">p3</div><div class="swizzle-cell axis">p4</div><div class="swizzle-cell axis">p5</div><div class="swizzle-cell axis">p6</div><div class="swizzle-cell axis">p7</div>
+                  <div class="swizzle-cell axis">r0</div><div class="swizzle-cell logical-k0">k0</div><div class="swizzle-cell">k1</div><div class="swizzle-cell">k2</div><div class="swizzle-cell">k3</div><div class="swizzle-cell">k4</div><div class="swizzle-cell">k5</div><div class="swizzle-cell">k6</div><div class="swizzle-cell">k7</div>
+                  <div class="swizzle-cell axis">r1</div><div class="swizzle-cell logical-k0">k0</div><div class="swizzle-cell">k1</div><div class="swizzle-cell">k2</div><div class="swizzle-cell">k3</div><div class="swizzle-cell">k4</div><div class="swizzle-cell">k5</div><div class="swizzle-cell">k6</div><div class="swizzle-cell">k7</div>
+                  <div class="swizzle-cell axis">r2</div><div class="swizzle-cell logical-k0">k0</div><div class="swizzle-cell">k1</div><div class="swizzle-cell">k2</div><div class="swizzle-cell">k3</div><div class="swizzle-cell">k4</div><div class="swizzle-cell">k5</div><div class="swizzle-cell">k6</div><div class="swizzle-cell">k7</div>
+                  <div class="swizzle-cell axis">r3</div><div class="swizzle-cell logical-k0">k0</div><div class="swizzle-cell">k1</div><div class="swizzle-cell">k2</div><div class="swizzle-cell">k3</div><div class="swizzle-cell">k4</div><div class="swizzle-cell">k5</div><div class="swizzle-cell">k6</div><div class="swizzle-cell">k7</div>
+                  <div class="swizzle-cell axis">r4</div><div class="swizzle-cell logical-k0">k0</div><div class="swizzle-cell">k1</div><div class="swizzle-cell">k2</div><div class="swizzle-cell">k3</div><div class="swizzle-cell">k4</div><div class="swizzle-cell">k5</div><div class="swizzle-cell">k6</div><div class="swizzle-cell">k7</div>
+                  <div class="swizzle-cell axis">r5</div><div class="swizzle-cell logical-k0">k0</div><div class="swizzle-cell">k1</div><div class="swizzle-cell">k2</div><div class="swizzle-cell">k3</div><div class="swizzle-cell">k4</div><div class="swizzle-cell">k5</div><div class="swizzle-cell">k6</div><div class="swizzle-cell">k7</div>
+                  <div class="swizzle-cell axis">r6</div><div class="swizzle-cell logical-k0">k0</div><div class="swizzle-cell">k1</div><div class="swizzle-cell">k2</div><div class="swizzle-cell">k3</div><div class="swizzle-cell">k4</div><div class="swizzle-cell">k5</div><div class="swizzle-cell">k6</div><div class="swizzle-cell">k7</div>
+                  <div class="swizzle-cell axis">r7</div><div class="swizzle-cell logical-k0">k0</div><div class="swizzle-cell">k1</div><div class="swizzle-cell">k2</div><div class="swizzle-cell">k3</div><div class="swizzle-cell">k4</div><div class="swizzle-cell">k5</div><div class="swizzle-cell">k6</div><div class="swizzle-cell">k7</div>
+                </div>
+              </div>
+            </div>
+            <div class="bank-layout-panel">
+              <div class="mini-title">XOR swizzle：physical_col = logical_col ^ row</div>
+              <div class="bank-scroll">
+                <div class="swizzle-matrix">
+                  <div class="swizzle-cell axis"></div><div class="swizzle-cell axis">p0</div><div class="swizzle-cell axis">p1</div><div class="swizzle-cell axis">p2</div><div class="swizzle-cell axis">p3</div><div class="swizzle-cell axis">p4</div><div class="swizzle-cell axis">p5</div><div class="swizzle-cell axis">p6</div><div class="swizzle-cell axis">p7</div>
+                  <div class="swizzle-cell axis">r0</div><div class="swizzle-cell logical-k0">k0</div><div class="swizzle-cell">k1</div><div class="swizzle-cell">k2</div><div class="swizzle-cell">k3</div><div class="swizzle-cell">k4</div><div class="swizzle-cell">k5</div><div class="swizzle-cell">k6</div><div class="swizzle-cell">k7</div>
+                  <div class="swizzle-cell axis">r1</div><div class="swizzle-cell">k1</div><div class="swizzle-cell logical-k0">k0</div><div class="swizzle-cell">k3</div><div class="swizzle-cell">k2</div><div class="swizzle-cell">k5</div><div class="swizzle-cell">k4</div><div class="swizzle-cell">k7</div><div class="swizzle-cell">k6</div>
+                  <div class="swizzle-cell axis">r2</div><div class="swizzle-cell">k2</div><div class="swizzle-cell">k3</div><div class="swizzle-cell logical-k0">k0</div><div class="swizzle-cell">k1</div><div class="swizzle-cell">k6</div><div class="swizzle-cell">k7</div><div class="swizzle-cell">k4</div><div class="swizzle-cell">k5</div>
+                  <div class="swizzle-cell axis">r3</div><div class="swizzle-cell">k3</div><div class="swizzle-cell">k2</div><div class="swizzle-cell">k1</div><div class="swizzle-cell logical-k0">k0</div><div class="swizzle-cell">k7</div><div class="swizzle-cell">k6</div><div class="swizzle-cell">k5</div><div class="swizzle-cell">k4</div>
+                  <div class="swizzle-cell axis">r4</div><div class="swizzle-cell">k4</div><div class="swizzle-cell">k5</div><div class="swizzle-cell">k6</div><div class="swizzle-cell">k7</div><div class="swizzle-cell logical-k0">k0</div><div class="swizzle-cell">k1</div><div class="swizzle-cell">k2</div><div class="swizzle-cell">k3</div>
+                  <div class="swizzle-cell axis">r5</div><div class="swizzle-cell">k5</div><div class="swizzle-cell">k4</div><div class="swizzle-cell">k7</div><div class="swizzle-cell">k6</div><div class="swizzle-cell">k1</div><div class="swizzle-cell logical-k0">k0</div><div class="swizzle-cell">k3</div><div class="swizzle-cell">k2</div>
+                  <div class="swizzle-cell axis">r6</div><div class="swizzle-cell">k6</div><div class="swizzle-cell">k7</div><div class="swizzle-cell">k4</div><div class="swizzle-cell">k5</div><div class="swizzle-cell">k2</div><div class="swizzle-cell">k3</div><div class="swizzle-cell logical-k0">k0</div><div class="swizzle-cell">k1</div>
+                  <div class="swizzle-cell axis">r7</div><div class="swizzle-cell">k7</div><div class="swizzle-cell">k6</div><div class="swizzle-cell">k5</div><div class="swizzle-cell">k4</div><div class="swizzle-cell">k3</div><div class="swizzle-cell">k2</div><div class="swizzle-cell">k1</div><div class="swizzle-cell logical-k0">k0</div>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+        <p>Swizzle 后，在固定 <code>k_pair</code> 时：</p>
+        <div class="formula">physical_col(L) = k_pair ^ L；bank(L) = (L * 32 + (k_pair ^ L)) % 32 = k_pair ^ L</div>
+        <p>对固定的 <code>k_pair</code>，XOR 是一个一一映射：lane 0...31 会得到 0...31 的某种排列，不会有两个 lane 落到同一个 bank。以 <code>k_pair=0</code> 为例，physical column 就等于 lane id：</p>
+        <div class="diagram">
+          <div class="diagram-title">Swizzle 后：32 个 lane 分散到 32 个 bank</div>
+          <div class="bank-scroll">
+            <div class="lane-map-grid">
+              <div class="lane-map-cell ok">L0 → B0</div><div class="lane-map-cell ok">L1 → B1</div><div class="lane-map-cell ok">L2 → B2</div><div class="lane-map-cell ok">L3 → B3</div>
+              <div class="lane-map-cell ok">L4 → B4</div><div class="lane-map-cell ok">L5 → B5</div><div class="lane-map-cell ok">L6 → B6</div><div class="lane-map-cell ok">L7 → B7</div>
+              <div class="lane-map-cell ok">L8 → B8</div><div class="lane-map-cell ok">L9 → B9</div><div class="lane-map-cell ok">L10 → B10</div><div class="lane-map-cell ok">L11 → B11</div>
+              <div class="lane-map-cell ok">L12 → B12</div><div class="lane-map-cell ok">L13 → B13</div><div class="lane-map-cell ok">L14 → B14</div><div class="lane-map-cell ok">L15 → B15</div>
+              <div class="lane-map-cell ok">L16 → B16</div><div class="lane-map-cell ok">L17 → B17</div><div class="lane-map-cell ok">L18 → B18</div><div class="lane-map-cell ok">L19 → B19</div>
+              <div class="lane-map-cell ok">L20 → B20</div><div class="lane-map-cell ok">L21 → B21</div><div class="lane-map-cell ok">L22 → B22</div><div class="lane-map-cell ok">L23 → B23</div>
+              <div class="lane-map-cell ok">L24 → B24</div><div class="lane-map-cell ok">L25 → B25</div><div class="lane-map-cell ok">L26 → B26</div><div class="lane-map-cell ok">L27 → B27</div>
+              <div class="lane-map-cell ok">L28 → B28</div><div class="lane-map-cell ok">L29 → B29</div><div class="lane-map-cell ok">L30 → B30</div><div class="lane-map-cell ok">L31 → B31</div>
+            </div>
+          </div>
+        </div>
+        <table>
+          <thead><tr><th>Lane</th><th>逻辑元素</th><th>Swizzle 后物理元素</th><th>word index</th><th>Bank</th></tr></thead>
+          <tbody>
+            <tr><td>L0</td><td><code>A_pack[0][0]</code></td><td><code>smem[0][0]</code></td><td>0</td><td>B0</td></tr>
+            <tr><td>L1</td><td><code>A_pack[1][0]</code></td><td><code>smem[1][1]</code></td><td>33</td><td>B1</td></tr>
+            <tr><td>L2</td><td><code>A_pack[2][0]</code></td><td><code>smem[2][2]</code></td><td>66</td><td>B2</td></tr>
+            <tr><td>L3</td><td><code>A_pack[3][0]</code></td><td><code>smem[3][3]</code></td><td>99</td><td>B3</td></tr>
+            <tr><td>...</td><td>...</td><td>...</td><td>...</td><td>...</td></tr>
+            <tr><td>L31</td><td><code>A_pack[31][0]</code></td><td><code>smem[31][31]</code></td><td>1023</td><td>B31</td></tr>
+          </tbody>
+        </table>
+        <div class="blue"><strong>关键点：</strong>Swizzle 没有转置 A，也没有改变 <code>C=A×B</code>。它只改变逻辑坐标到 shared physical address 的映射。生产者写入和消费者读取都经过同一个可逆映射，因此取出的仍是同一个逻辑元素。</div>
+
+        <h4>5.2.6 为什么生产 kernel 的 Swizzle 看起来更复杂</h4>
+        <p><code>physical_col = logical_col ^ row</code> 是为了讲清 bank 置换的 32-bit word 级模型。真实 Tensor Core GEMM 还要同时满足三类约束：</p>
+        <ol>
+          <li>global → shared 通常按 16B vector copy，不能随意打散一个 vector 内的元素。</li>
+          <li>shared → register 可能使用 <code>ldmatrix</code>、TMA 或架构特定 fragment layout，lane 的读取模式不是简单的一 lane 一 word。</li>
+          <li>A/B 的 dtype、major mode、MMA tile 和 stage layout 不同，参与 XOR 的地址 bit 也不同。</li>
+        </ol>
+        <p>因此 CUTLASS/CuTe 的 Swizzle 通常表现为“保留最低若干对齐 bit，再把一组高位 bit XOR 到地址低位”。它本质上仍是同一件事：<strong>保持 vector alignment，同时把消费者会同时访问的地址分散到不同 bank</strong>。</p>
+        <div class="formula">CuTe 思路：保留 MBase 个低位；取 BBits 个地址 bit；平移 SShift 后做 XOR</div>
+        <div class="note">先用本节公式检查逻辑访问是否冲突，再根据具体 <code>ldmatrix</code>/MMA copy atom 选择 production swizzle。不要从网上抄一个 XOR 常数：同一个 swizzle 换了 dtype、tile shape 或 lane mapping，可能重新产生 conflict，甚至破坏 16B 对齐。</div>
+        <p>进一步阅读：<a href="https://docs.nvidia.com/cuda/cuda-c-best-practices-guide/index.html#shared-memory-and-memory-banks">CUDA C++ Best Practices Guide：Shared Memory and Memory Banks</a>，以及 <a href="https://docs.nvidia.com/cutlass/latest/media/docs/pythonDSL/cute_dsl_api/cute.html">CUTLASS CuTe Swizzle API</a>。</p>
+
+        <h3>5.3 Padding 什么时候有用</h3>
+        <p>padding 是最简单的破冲突方法之一：如果每行长度刚好导致 stride 命中同一组 bank，就给 shared tile 的 leading dimension 多加几个元素。</p>
+        <div class="code-label">Concept sketch</div>
+        <pre><code>// 不是固定要 +1，而是用 padding 改变行间 stride
+__shared__ bf16 smem_a[BM][BK + PAD];</code></pre>
+        <p>padding 的代价是 shared memory 占用增加，并且可能影响 vectorized store/load 对齐。因此它适合教学和简单 kernel；在生产级 Tensor Core kernel 里，更常见的是专门设计 shared layout。</p>
+      </section>
+
+      <section id="register">
+        <h2>6. Register Tiling：每个线程算多个输出元素</h2>
+        <p>如果一个 thread 只算一个 <code>C[m,n]</code>，每次加载 A/B 后只产生一个 accumulator 的贡献，计算密度不够。Register tiling 会让每个 thread 持有多个 accumulator，例如 <code>4 x 4</code> 的小块。</p>
+        <div class="code-label">Concept sketch</div>
+        <pre><code>float acc[TM][TN] = {0};
+
+for k0 in range(0, K, BK):
+  load A/B tile
+  for kk in range(BK):
+    a_frag[TM] = load A rows for this thread
+    b_frag[TN] = load B cols for this thread
+    for i in range(TM):
+      for j in range(TN):
+        acc[i][j] += a_frag[i] * b_frag[j]</code></pre>
+        <p>这一步提升 arithmetic intensity，但也会增加寄存器压力。寄存器太多会降低 occupancy，反而可能变慢。</p>
+        <h3>6.1 accumulator 为什么放寄存器</h3>
+        <p>每个 <code>C[m,n]</code> 都要沿 K 累加。如果每次 partial sum 都写回 shared 或 global，再读出来继续累加，带宽和延迟都会爆炸。所以高性能 GEMM 会让 accumulator 长时间留在寄存器里，直到 K 维全部处理完后再进入 epilogue。</p>
+        <div class="formula">每线程寄存器数 ≈ accumulator registers + A/B fragment registers + 地址/循环/临时变量</div>
+        <p>例如一个线程维护 <code>8x4</code> 个 FP32 accumulator，仅 accumulator 就需要 32 个寄存器。再加上 fragment 和临时变量，很容易达到 80、120 甚至更多寄存器。</p>
+
+        <h3>6.2 寄存器越多不一定越快</h3>
+        <p>更多 register tiling 会提高单线程计算密度，但会降低一个 SM 上能同时驻留的 warp 或 CTA 数。如果 occupancy 太低，kernel 对内存延迟、指令调度空洞、同步等待的隐藏能力会下降。</p>
+        <table>
+          <thead><tr><th>现象</th><th>可能原因</th><th>调参方向</th></tr></thead>
+          <tbody>
+            <tr><td>Tensor Core 利用率低，occupancy 也低</td><td>寄存器或 shared memory 太多，活跃 warp 不够</td><td>减小 warp tile、stage 数或 accumulator 数</td></tr>
+            <tr><td>occupancy 高但 TFLOP/s 低</td><td>每个线程工作太少，数据复用不足</td><td>增大 tile 或 register tiling</td></tr>
+            <tr><td>local memory load/store 出现</td><td>寄存器溢出到 local memory</td><td>减少临时变量，拆小 tile，检查编译器 unroll</td></tr>
+          </tbody>
+        </table>
+        <h3>6.3 Register tiling 和 warp-level 分工</h3>
+        <p>在 Tensor Core kernel 里，寄存器不只是普通标量数组。A/B fragment 会按照 MMA 指令要求分布在 warp 的多个 lane 上，accumulator fragment 也由整个 warp 共同表示。单个线程看到的是自己那部分 fragment，整个 warp 合起来才是一个完整的 MMA tile。</p>
+        <table>
+          <thead><tr><th>视角</th><th>每个 lane 看到什么</th><th>整个 warp 合起来是什么</th></tr></thead>
+          <tbody>
+            <tr><td>普通 CUDA core tiling</td><td>几个标量 A/B 和多个 <code>acc[i][j]</code></td><td>一个 warp 覆盖一片 C 子区域，但每个线程仍在做标量 FMA</td></tr>
+            <tr><td>Tensor Core MMA</td><td>A/B fragment 的若干寄存器和 accumulator fragment 的一部分</td><td>一次或多次 MMA tile，例如把多个 <code>m16n8k16</code> 拼成 warp tile</td></tr>
+            <tr><td>Epilogue 写回</td><td>lane 持有的 accumulator fragment 要映射回全局 C 坐标</td><td>warp/CTA 协作把输出重排成 coalesced store</td></tr>
+          </tbody>
+        </table>
+        <div class="note">理解 Tensor Core GEMM 时，要从“一个线程算一个元素”的模型切换到“一个 warp 协作算一个或多个小矩阵 tile”的模型。</div>
+      </section>
+
+      <section id="tensor-core">
+        <h2>7. BF16 Tensor Core：真正的高吞吐路径</h2>
+        <p>在 NVIDIA GPU 上，BF16 GEMM 的高性能路径通常不是普通 CUDA core FMA，而是 Tensor Core MMA 指令。</p>
+        <div class="code-label">Concept sketch</div>
+        <pre><code>// 概念模型，不是完整可编译代码
+for k0 in range(0, K, BK):
+  load A/B tiles into shared memory
+  for warp_k in range(0, BK, mma_k):
+    a_frag = ldmatrix_or_load_matrix_A(shared_A)
+    b_frag = ldmatrix_or_load_matrix_B(shared_B)
+    acc_frag = mma_sync(acc_frag, a_frag, b_frag)</code></pre>
+        <p>BF16 常见策略是：输入 A/B 为 BF16，Tensor Core 做 BF16 multiply，accumulator 使用 FP32。最后写回时再转成 BF16 或 FP32，取决于输出需求。</p>
+        <table>
+          <thead><tr><th>对象</th><th>推荐 dtype</th><th>原因</th></tr></thead>
+          <tbody>
+            <tr><td>A/B input</td><td>BF16</td><td>吞吐高，动态范围接近 FP32</td></tr>
+            <tr><td>Accumulator</td><td>FP32</td><td>降低 K 维累加误差</td></tr>
+            <tr><td>C output</td><td>BF16 或 FP32</td><td>取决于后续算子和精度要求</td></tr>
+          </tbody>
+        </table>
+        <div class="note">高性能 GEMM 的核心不是“写一个 for loop”，而是组织出适合 Tensor Core 消费的 tile、fragment 和 pipeline。</div>
+        <h3>7.1 MMA 指令在做什么</h3>
+        <p>Tensor Core 指令可以理解为 warp 级别的小矩阵乘法：从 A fragment 和 B fragment 读入一小块矩阵，乘加到 accumulator fragment。它不是每个线程独立做完整矩阵乘法，而是 warp 内 32 个 lane 共同完成。</p>
+        <div class="code-label">Concept sketch</div>
+        <pre><code>// 概念公式
+D_fragment = A_fragment @ B_fragment + C_fragment</code></pre>
+        <p>具体指令形状会随架构变化，例如 <code>m16n8k16</code> 这类形状表示一次 MMA 覆盖的 M/N/K 小块大小。kernel 的 warp tile 通常由很多个 MMA 指令拼起来。</p>
+        <h3>7.2 ldmatrix 和 shared layout 的关系</h3>
+        <p>Tensor Core 前的数据搬运通常不是普通标量 load，而是按照矩阵片段形式从 shared memory 取数。<code>ldmatrix</code> 一类指令要求 warp 中各 lane 以特定模式读取 shared 地址，所以第 5 章的 swizzle 和 padding 会直接影响 Tensor Core 喂数效率。</p>
+        <div class="two-col">
+          <div class="card"><div class="mini-title">Global 到 Shared</div>目标是 coalesced、对齐、吞吐高。</div>
+          <div class="card"><div class="mini-title">Shared 到 Fragment</div>目标是 bank conflict 少，并匹配 MMA fragment 布局。</div>
+        </div>
+        <h3>7.3 BF16 的数值路径</h3>
+        <p>BF16 只有 7 个显式 fraction bit，但 exponent 范围与 FP32 相同。实践里的常见安全路径是 BF16 输入、FP32 accumulator，最后按需求 cast 到 BF16/FP16/FP32。除非目标硬件和误差预算明确允许更低精度累加，否则 K 维 reduction 通常应保留 FP32 accumulator。</p>
+        <div class="code-label">Concept sketch</div>
+        <pre><code>bf16 A, bf16 B
+fp32 acc = mma_bf16(A, B, fp32 acc)
+output = cast_or_fuse(acc)</code></pre>
+      </section>
+
+      <section id="pipeline">
+        <h2>8. Pipeline 和 Async Copy：让加载与计算重叠</h2>
+        <p>如果每次都同步加载 A/B tile，再计算，再加载下一块，Tensor Core 会等待内存。高性能 kernel 会做 pipeline。</p>
+        <div class="flow">
+          <div><strong>Prologue</strong><br>Load S0</div>
+          <div class="hot"><strong>Steady state</strong><br>Compute S0 + Load S1</div>
+          <div class="hot"><strong>Steady state</strong><br>Compute S1 + Load S2</div>
+          <div><strong>Drain</strong><br>Compute last stage</div>
+          <div><strong>Epilogue</strong><br>Store C</div>
+        </div>
+        <div class="diagram">
+          <div class="diagram-title">Pipeline 时间线：计算当前 stage，同时加载下一 stage</div>
+          <div class="timeline-grid">
+            <div></div><div class="timeline-label">t0</div><div class="timeline-label">t1</div><div class="timeline-label">t2</div><div class="timeline-label">t3</div>
+            <div class="timeline-label">Load pipe</div><div class="timeline-cell">load S0</div><div class="timeline-cell">load S1</div><div class="timeline-cell">load S2</div><div class="timeline-cell">load S3</div>
+            <div class="timeline-label">MMA pipe</div><div class="timeline-cell"></div><div class="timeline-cell hot">compute S0</div><div class="timeline-cell hot">compute S1</div><div class="timeline-cell hot">compute S2</div>
+          </div>
+        </div>
+        <p>实际实现里会使用 double buffering 或 multi-stage buffering：当 Tensor Core 计算当前 stage 时，异步加载下一 stage 的 A/B。</p>
+        <div class="code-label">Concept sketch</div>
+        <pre><code>// 概念模型：允许下一 stage 保持 in flight
+prefetch stage 0
+commit copy group
+
+for k_stage in range(num_k_stages):
+  if has_next_stage:
+    prefetch next stage
+    commit copy group
+
+  wait until current stage is ready
+  CTA barrier for current buffer
+  mma current stage
+  CTA barrier before reusing current buffer
+  swap current / next buffer
+
+wait for remaining copies
+store C tile</code></pre>
+        <p>把 mainloop 组织成“搬运下一块、计算当前块”的稳态流水，是 CUTLASS、Triton 生成代码和 BLASLt 类库中普遍存在的高性能方向；具体使用 <code>cp.async</code>、TMA 还是其他 copy primitive，取决于架构与实现。</p>
+        <h3>8.1 Double buffering 的直觉</h3>
+        <p>只有一个 shared buffer 时，kernel 必须“加载完再算，算完再加载”。double buffering 准备两份 shared buffer：计算 stage 0 时加载 stage 1，计算 stage 1 时加载 stage 2。这样内存延迟被 mainloop 的 MMA 指令部分隐藏。</p>
+        <div class="code-label">Concept sketch</div>
+        <pre><code>load smem[0]
+for k_stage:
+  load smem[next]       // async copy
+  compute smem[current] // mma
+  swap current/next</code></pre>
+        <h3>8.2 stage 数不是越多越好</h3>
+        <p>更多 stage 可以覆盖更长内存延迟，但每多一个 stage 都会增加 shared memory 占用，也可能减少可驻留 CTA 数。生产 kernel 常在 2、3、4 stage 之间调参，取决于矩阵形状、GPU 架构和每个 CTA 的 tile 大小。</p>
+        <table>
+          <thead><tr><th>stage 选择</th><th>优点</th><th>风险</th></tr></thead>
+          <tbody>
+            <tr><td>2 stages</td><td>shared 占用较低，实现直观</td><td>可能盖不住 HBM 延迟</td></tr>
+            <tr><td>3-4 stages</td><td>更容易让 Tensor Core 连续工作</td><td>shared 占用上升，occupancy 可能下降</td></tr>
+            <tr><td>过多 stages</td><td>理论上预取更深</td><td>资源占用过高，收益递减</td></tr>
+          </tbody>
+        </table>
+        <h3>8.3 同步点要尽量少但必须正确</h3>
+        <p>shared memory 被多个线程协作写入和读取，因此同步不能随意删。优化的方向通常是用异步 copy 的 wait group、barrier 或 pipeline abstraction 精确表达“哪一 stage 已经可读”，而不是在每个小步骤后粗暴同步。</p>
+        <div class="code-label">Concept sketch</div>
+        <pre><code>// 稳态示意：此时 current group 和 next group 都在队列中
+cp_async_copy(smem[next], gmem[next]);
+cp_async_commit_group();
+
+cp_async_wait_group(1);  // 最多保留 1 组未完成：current 已就绪，next 可继续在途
+__syncthreads();         // CTA 内线程现在可以安全读取 current buffer
+mma_on(smem[current]);
+__syncthreads();         // 覆盖这个 buffer 前，确保所有消费者都已读完
+
+// pipeline drain 时再用 wait_group(0) 等完最后一组</code></pre>
+        <p><code>wait_group(0)</code> 会等待所有已提交 group；如果在发出 next stage 后立刻这样做，就会把预取也等完，失去加载与计算的重叠。稳态常用 <code>wait_group(1)</code> 只保证当前最老的 group 已完成，同时允许下一组继续在途；最后 drain 才等到 0。生产代码通常用 CUTLASS pipeline、CUDA barrier 或架构专用 primitive 管理这些状态。<code>wait_group</code> 管 copy group 的完成边界，barrier 管 CTA 线程之间的可见性和 buffer 复用边界，两者不能互相替代。</p>
+      </section>
+
+      <section id="epilogue">
+        <h2>9. Epilogue：累加之后还没结束</h2>
+        <p>mainloop 负责把 <code>A @ B</code> 累加到 FP32 accumulator，但真实模型里的 GEMM 往往还要做 bias、activation、scale、residual、cast、量化和写回。这部分通常叫 epilogue。</p>
+        <div class="code-label">Concept sketch</div>
+        <pre><code>// 概念 epilogue
+float x = acc[m, n];
+x = alpha * x + beta * old_c[m, n];
+x = x + bias[n];
+x = activation(x);
+C[m, n] = cast_to_output_dtype(x);</code></pre>
+        <h3>9.1 为什么 epilogue 要融合</h3>
+        <p>如果 mainloop 写出 FP32 C，再启动另一个 kernel 做 bias/activation/cast，就会多一次 global write 和 read。对大 GEMM 来说这可能还可以接受；对 LLM 推理里的小 M、decode、MoE grouped GEMM，epilogue 的内存流量和 kernel launch overhead 会非常明显。</p>
+        <div class="blue">高性能实现通常把 epilogue 融合在 GEMM kernel 末尾，让 accumulator 在寄存器里直接完成后处理，然后只写一次最终输出。</div>
+        <h3>9.2 写回也要 coalesced</h3>
+        <p>不要只关心 A/B 的 load。C 的 store 如果是分散写、非对齐写，也会浪费带宽。很多 kernel 会让 warp 或 CTA 的输出 layout 匹配全局内存中的连续 N 维，这样写回更容易合并。</p>
+      </section>
+
+      <section id="perf">
+        <h2>10. Profiling 工具和方法</h2>
+        <p>评估 GEMM 不要只看 wall time。wall time 告诉你“慢了”，profiling 才告诉你“为什么慢”。CUDA 性能分析通常分两层：先用 Nsight Systems 看时间线和 kernel 调度，再用 Nsight Compute 深挖单个 kernel 的硬件指标。</p>
+        <h3>10.1 工具怎么选</h3>
+        <table>
+          <thead><tr><th>工具</th><th>回答的问题</th><th>适合场景</th></tr></thead>
+          <tbody>
+            <tr><td>Nsight Systems / <code>nsys</code></td><td>程序时间花在哪里，kernel 是否被 CPU launch、同步、通信、数据拷贝卡住</td><td>端到端推理、多个 kernel、CPU/GPU overlap、NCCL/拷贝/调度分析</td></tr>
+            <tr><td>Nsight Compute / <code>ncu</code></td><td>某个 CUDA kernel 为什么没有打满硬件</td><td>GEMM kernel 本身调优，Tensor Core、访存、occupancy、stall reason</td></tr>
+            <tr><td>PyTorch Profiler</td><td>PyTorch op、CUDA kernel、shape、调用栈的对应关系</td><td>先定位哪个 op / kernel 慢，再下钻到 nsys/ncu</td></tr>
+            <tr><td>CUPTI</td><td>程序化采集 trace/counter</td><td>框架、服务、自动 benchmark 系统里集成 profiling</td></tr>
+          </tbody>
+        </table>
+
+        <h3>10.2 推荐工作流</h3>
+        <ol>
+          <li>先用业务 benchmark 固定 shape、batch、dtype、warmup、iteration，避免 profile 的对象不稳定。</li>
+          <li>用 <code>nsys</code> 看时间线：确认慢的是 GEMM kernel 本身，还是 kernel launch、同步、memcpy、NCCL、CPU 调度。</li>
+          <li>挑出最耗时或最可疑的 GEMM kernel，用 <code>ncu</code> 采集详细指标。</li>
+          <li>用指标判断瓶颈：Tensor Core 没打满、HBM 压力高、shared bank conflict、寄存器溢出、occupancy 太低、tail 浪费。</li>
+          <li>每次只改一个变量：BM/BN/BK、stage 数、warp 数、layout、epilogue 融合、split-K 或 grouped 调度。</li>
+        </ol>
+
+        <h3>10.3 Nsight Systems 怎么用</h3>
+        <p><code>nsys</code> 适合先看全局时间线。它不会告诉你 shared memory bank conflict 细节，但能快速判断“是不是 GEMM kernel 自己慢”。</p>
+        <div class="code-label">Production profiling command</div>
+        <pre><code># 采集端到端 timeline
+nsys profile \
+  -o gemm_timeline \
+  --trace=cuda,nvtx,osrt,cublas,cudnn \
+  --force-overwrite=true \
+  ./your_benchmark
+
+# 只有 benchmark 调用了 cudaProfilerStart/Stop 时，才按 API 范围截取
+nsys profile -o gemm_range \
+  --trace=cuda,nvtx,osrt \
+  --capture-range=cudaProfilerApi \
+  --capture-range-end=stop \
+  ./your_benchmark
+
+# 也可以直接 profile Python
+nsys profile -o torch_gemm --trace=cuda,nvtx,osrt python bench.py</code></pre>
+        <table>
+          <thead><tr><th>在 nsys 里看什么</th><th>可能说明什么</th></tr></thead>
+          <tbody>
+            <tr><td>GPU timeline 中 GEMM kernel 是否连续</td><td>中间有空洞可能是 CPU launch、同步或依赖问题</td></tr>
+            <tr><td>Memcpy / Memset 是否夹在 GEMM 中间</td><td>可能有隐式拷贝、临时 buffer、layout 转换</td></tr>
+            <tr><td>CUDA API 时间是否很长</td><td>可能 CPU 端同步、allocator、driver 调用开销明显</td></tr>
+            <tr><td>NCCL 与 GEMM 是否 overlap</td><td>分布式推理里通信可能盖不住或阻塞计算</td></tr>
+            <tr><td>kernel 数量是否碎片化</td><td>小 kernel 太多，launch overhead 或 fusion 不足</td></tr>
+          </tbody>
+        </table>
+
+        <h3>10.4 Nsight Compute 怎么用</h3>
+        <p><code>ncu</code> 用来深挖单个 kernel。它采集 counter 会显著拖慢程序，所以一般只 profile 少量 iteration，并用 kernel 名称或 launch 序号过滤。</p>
+        <div class="code-label">Production profiling command</div>
+        <pre><code># 基础采集：先用常用 section
+ncu --set full \
+  --target-processes all \
+  --kernel-name regex:gemm \
+  -o gemm_kernel \
+  ./your_benchmark
+
+# 更轻量：只采集常用分析 section
+ncu \
+  --section SpeedOfLight \
+  --section MemoryWorkloadAnalysis \
+  --section Occupancy \
+  --section SchedulerStats \
+  --section WarpStateStats \
+  --target-processes all \
+  ./your_benchmark</code></pre>
+        <div class="warn">profile 前一定要 warmup。第一次运行可能包含 JIT、cudaMalloc、cache cold start、autotune，这些会污染 GEMM kernel 本身的判断。</div>
+
+        <h3>10.5 GEMM 里最该看的指标</h3>
+        <p>至少看这些指标：</p>
+        <table>
+          <thead><tr><th>指标</th><th>说明</th><th>常见问题</th><th>对应调参方向</th></tr></thead>
+          <tbody>
+            <tr><td>TFLOP/s</td><td>用 <code>2MNK / time</code> 算实际吞吐，再与该 dtype 的理论峰值比较</td><td>Tensor Core 没打满，或计时/工作量口径有误</td><td>回 §4/§7 检查 tile、MMA 对齐和是否走 Tensor Core 路径</td></tr>
+            <tr><td>HBM bandwidth</td><td>global load/store 的实际带宽及其峰值占比</td><td>tile 复用差、额外 workspace 或 epilogue 访存过多</td><td>回 §4/§5 调 BM/BN/BK、coalesced load 和 shared 复用</td></tr>
+            <tr><td>Occupancy</td><td>资源约束下可驻留 warp/CTA 的比例；不是性能分数</td><td>寄存器或 shared memory 过多，也可能只是 grid 太小</td><td>回 §6/§8 减小 register tile、stage 数或 shared footprint，并结合 grid waves 判断</td></tr>
+            <tr><td>Tail / tile utilization</td><td>由 shape、tile 和有效元素比例推算；通常不是一个统一的 NCU counter</td><td>非整除维度或小 M 让大量 lane/tile 空转</td><td>回 §4.5/§10.9 考虑小 tile、split-K、persistent/grouped 调度</td></tr>
+            <tr><td>Shared bank conflict</td><td>shared load/store 是否被序列化</td><td>shared layout 不匹配 warp 读取模式</td><td>回 §5/§7 调 swizzle、padding、ldmatrix 读取布局</td></tr>
+            <tr><td>Local memory</td><td>寄存器溢出后的隐式内存访问</td><td>register pressure 过高或 unroll 太激进</td><td>回 §6/§9 减少 accumulator、临时数组和 epilogue 复杂度</td></tr>
+          </tbody>
+        </table>
+        <div class="note">Nsight Compute 的具体 metric 名称会随 GPU 架构和工具版本变化。先用 SpeedOfLight、MemoryWorkloadAnalysis、Occupancy、SchedulerStats 等 section 建立结论，再查该版本的 metric 定义；不要只凭一个百分比判断瓶颈。</div>
+        <h3>10.6 指标怎么解读</h3>
+        <table>
+          <thead><tr><th>Profiling signal</th><th>优先怀疑</th><th>下一步</th><th>回到章节</th></tr></thead>
+          <tbody>
+            <tr><td>Tensor Core utilization 低，HBM 带宽也低</td><td>并行度不足、tail 多、kernel launch 间隙、依赖等待</td><td>回 nsys 看 timeline，检查小 M、CTA 数量、split-K</td><td>§4.5、§10.9</td></tr>
+            <tr><td>Tensor Core utilization 低，HBM 带宽高</td><td>内存喂不饱，A/B tile 复用差，global load 不合并</td><td>检查 BM/BN/BK、global load pattern、layout 转换</td><td>§4、§5</td></tr>
+            <tr><td>shared load/store bank conflict 高</td><td>shared layout 不适合 warp 读取或 ldmatrix 模式</td><td>检查 swizzle、padding、shared leading dimension</td><td>§5.2、§7.2</td></tr>
+            <tr><td>occupancy 很低</td><td>寄存器、shared memory、cluster/stage 占用过大</td><td>降低 tile、stage、epilogue 临时变量，查 local memory</td><td>§6、§8、§9</td></tr>
+            <tr><td>local memory transaction 出现</td><td>寄存器 spill</td><td>减少 accumulator tile、unroll、临时数组或 epilogue 融合复杂度</td><td>§6.2、§9</td></tr>
+            <tr><td>pipeline stall 或 barrier stall 高</td><td>async copy 没盖住延迟，wait/barrier 放置过粗</td><td>检查 stage 数、wait group 距离、barrier 粒度</td><td>§8</td></tr>
+            <tr><td>epilogue 时间占比高</td><td>FP8 scale、amax、bias、activation、requantize 过重</td><td>分离 mainloop/epilogue profile，减少额外读写</td><td>§9、§11.8</td></tr>
+          </tbody>
+        </table>
+
+        <h3>10.7 一个实用排查顺序</h3>
+        <ol>
+          <li>先确认结果正确，尤其是 tail block、非整除 K、转置 layout、dtype cast。</li>
+          <li>看是否走到 Tensor Core 指令路径，而不是退回普通 FMA。</li>
+          <li>看 HBM load/store 是否异常高，判断 tile 复用和 epilogue 融合是否有效。</li>
+          <li>看 shared bank conflict，判断 shared layout 是否喂得动 Tensor Core。</li>
+          <li>看寄存器数量、local memory、occupancy，判断 tile 是否过大。</li>
+          <li>最后再微调 tile size、stage 数、warp 数和 split-K 等策略。</li>
+        </ol>
+        <h3>10.8 PyTorch 场景怎么定位到 GEMM</h3>
+        <p>如果 GEMM 来自 PyTorch 或推理框架，先用 PyTorch Profiler 或 NVTX 标记把高层 op 和底层 kernel 对上，再用 nsys/ncu 深挖。</p>
+        <div class="code-label">Production reference</div>
+        <pre><code>import torch
+from torch.profiler import profile, ProfilerActivity
+
+with profile(
+    activities=[ProfilerActivity.CPU, ProfilerActivity.CUDA],
+    record_shapes=True,
+    with_stack=True,
+) as prof:
+    run_model_once()
+
+print(prof.key_averages().table(
+    sort_by="cuda_time_total",
+    row_limit=20,
+))</code></pre>
+        <p>看到慢 op 后，再在关键区域加 NVTX range，nsys 里就能按阶段定位。</p>
+        <div class="code-label">Production reference</div>
+        <pre><code>torch.cuda.nvtx.range_push("prefill_gemm")
+run_prefill()
+torch.cuda.nvtx.range_pop()</code></pre>
+
+        <h3 id="small-m">10.9 小 M 场景的特殊性</h3>
+        <p>LLM decode 常见 <code>M</code> 很小，甚至 batch token 数只有几十或更少。这时大 CTA tile 可能浪费，输出 tile 数也可能少到无法铺满所有 SM。工程上可能需要 split-K、persistent kernel、grouped GEMM，或者把多个请求/专家合并调度。</p>
+
+        <h4>10.9.1 Persistent kernel：CTA 算完一个 tile 后不退出</h4>
+        <p>普通 GEMM 通常按输出 tile 启动大量 CTA，一个 CTA 算完自己负责的 tile 就结束。Persistent kernel 则只启动接近硬件可驻留数量的 CTA，让这些 CTA 在 kernel 生命周期内循环领取后续 tile；因此“persistent”表示 CTA 在一次 kernel launch 内持续工作，不是 kernel 永远不退出。</p>
+        <div class="two-col">
+          <div class="card">
+            <div class="mini-title">普通 tile-per-CTA</div>
+            <div class="code-label">Concept sketch</div>
+            <pre><code>CTA 0: tile 0 -&gt; exit
+CTA 1: tile 1 -&gt; exit
+CTA 2: tile 2 -&gt; exit
+...
+下一批工作再次 launch</code></pre>
+          </div>
+          <div class="card">
+            <div class="mini-title">Persistent CTA</div>
+            <div class="code-label">Concept sketch</div>
+            <pre><code>while scheduler.has_work():
+  tile = scheduler.next_tile()
+  compute_gemm_tile(tile)
+
+// 所有 tile 完成后才退出</code></pre>
+          </div>
+        </div>
+        <p>当多个 tile、problem 或请求被合进同一次 launch 时，它可以摊薄 kernel launch 和 CTA 建立/回收开销；scheduler 也能把剩余 tile 交给先空闲的 CTA，改善尾部负载均衡。某些实现还可以跨多个 tile 复用调度状态或权重相关 metadata。对单次、单个 GEMM 而言，persistent 本身并不会减少 launch 次数。</p>
+        <div class="warn"><strong>Persistent 不等于自动解决小 M。</strong>如果整个 workload 真的只有两三个 tile，没有其他请求、group 或 K-split 可做，常驻 CTA 也不能凭空制造计算并行度。它更适合“单个问题很小，但同时有很多问题/tile 可以连续领取”的场景。</div>
+
+        <h4>10.9.2 Grouped GEMM：把多个不同 GEMM 作为一组调度</h4>
+        <p>Grouped GEMM 的输入不是一对 A/B，而是一组 GEMM problem。每个 problem 可以有自己的指针、<code>M/N/K</code>、stride 和输出地址；kernel 把所有 problem 的输出 tile 放进同一个逻辑工作集合，再分给 CTA。</p>
+        <div class="code-label">Concept sketch · MoE grouped GEMM</div>
+        <pre><code>// 四个 expert 实际收到的 token 数不同，因此 M 不同
+GEMM 0: [ 1, K] @ [K, N] -&gt; [ 1, N]
+GEMM 1: [ 3, K] @ [K, N] -&gt; [ 3, N]
+GEMM 2: [17, K] @ [K, N] -&gt; [17, N]
+GEMM 3: [64, K] @ [K, N] -&gt; [64, N]
+
+grouped_gemm([problem0, problem1, problem2, problem3])</code></pre>
+        <p>如果分别 launch 四个 kernel，前三个 GEMM 可能都只有很少 CTA，launch 和尾部空转占比很高。Grouped GEMM 用一次 launch 暴露整组 tile，scheduler 可以让空闲 CTA 从下一个 expert/problem 继续取工作。它尤其适合 MoE，因为每个 expert 的 token 数动态变化，problem shape 天然不规则。</p>
+        <div class="diagram">
+          <div class="diagram-title">Grouped + Persistent 的常见组合</div>
+          <div class="flow">
+            <div>G0 tiles<br>M=1</div>
+            <div>G1 tiles<br>M=3</div>
+            <div>G2 tiles<br>M=17</div>
+            <div>G3 tiles<br>M=64</div>
+            <div class="hot">统一 tile scheduler</div>
+          </div>
+          <div class="two-col">
+            <div class="card"><div class="mini-title">Resident CTA 0</div><code>G0/T0 → G2/T1 → G3/T3 → ...</code></div>
+            <div class="card"><div class="mini-title">Resident CTA 1</div><code>G1/T0 → G2/T2 → G3/T4 → ...</code></div>
+          </div>
+        </div>
+
+        <h4>10.9.3 两个概念是什么关系</h4>
+        <table>
+          <thead><tr><th>概念</th><th>回答的问题</th><th>关键机制</th></tr></thead>
+          <tbody>
+            <tr><td>Persistent kernel</td><td>一个 CTA 算完当前 tile 后做什么？</td><td>CTA 保持驻留，循环从 scheduler 领取多个 tile</td></tr>
+            <tr><td>Grouped GEMM</td><td>哪些 GEMM problem 放在同一次调度里？</td><td>把多个不同 shape/pointer 的 GEMM tile 合成一个工作集合</td></tr>
+            <tr><td>Grouped persistent GEMM</td><td>如何持续处理一组不规则小 GEMM？</td><td>少量驻留 CTA 跨 problem 不断领取 tile；CUTLASS grouped kernel 常采用这种方式</td></tr>
+            <tr><td>Batched GEMM</td><td>如何重复执行一批通常较规则的 GEMM？</td><td>常见接口假设 shape/stride 更一致；不等同于一般的 heterogeneous grouped GEMM</td></tr>
+          </tbody>
+        </table>
+        <p>代价也很直接：device scheduler、problem metadata 读取和 tile 查找会产生额外开销；不同 problem 的 K 相差很大时，CTA 工作量仍可能失衡。因此 grouped/persistent 适合小而多、shape 不规则的 workload，不代表单个标准大 GEMM 也应该使用。</p>
+        <div class="note">进一步阅读：<a href="https://docs.nvidia.com/cutlass/latest/media/docs/cpp/grouped_scheduler.html">CUTLASS Grouped Kernel Schedulers</a>。CUTLASS 的 grouped kernel 会启动少于总 tile 数的 persistent threadblocks，每个 threadblock 循环查询 scheduler 并计算一个或多个 problem tile。</div>
+        <div class="warn">LLM 推理里的 GEMM 经常不是理想大方阵。小 M、MoE grouped GEMM、prefill/decode 混合形状都会让“库默认最优”不再绝对成立；应按 shape bucket 分别 profile。</div>
+      </section>
+
+      <section id="fp8">
+        <h2>11. FP8 GEMM 怎么做</h2>
+        <p>FP8 不是简单地把 BF16 输入换成 FP8。FP8 的动态范围和精度都更紧，需要 scale 管理。</p>
+        <h3>11.1 FP8 的基本形态</h3>
+        <table>
+          <thead><tr><th>格式</th><th>特点</th><th>常见用途</th></tr></thead>
+          <tbody>
+            <tr><td>E4M3</td><td>mantissa 多，精度相对好，范围较小</td><td>activation / weight 常用</td></tr>
+            <tr><td>E5M2</td><td>exponent 多，范围更大，精度较低</td><td>gradient 或范围更大的张量</td></tr>
+          </tbody>
+        </table>
+
+        <h3>11.2 scale 是 FP8 GEMM 的核心</h3>
+        <p>通常会把真实值映射到 FP8 可表达范围：</p>
+        <div class="code-label">Concept sketch</div>
+        <pre><code>x_fp8 = quantize(x / scale)
+x_real ≈ dequantize(x_fp8) * scale</code></pre>
+        <p>scale 粒度可以不同：</p>
+        <ul>
+          <li><strong>per-tensor scale：</strong>实现简单，但容易被 outlier 影响。</li>
+          <li><strong>per-row / per-column scale：</strong>必须注明广播轴；weight 常按输出通道，activation 常按 token/row。</li>
+          <li><strong>per-block scale：</strong>例如每 32/64/128 个元素一个 scale，兼顾精度和吞吐。</li>
+        </ul>
+
+        <h3>11.3 FP8 GEMM 的计算路径</h3>
+        <div class="code-label">Concept sketch</div>
+        <pre><code>// 简化路径：scale_a / scale_b 在该输出 tile 的整个 K reduction 上恒定
+A_fp8, scale_A = quantize(A_bf16_or_fp32)
+B_fp8, scale_B = quantize(B_bf16_or_fp32)
+
+acc_fp32 = fp8_tensor_core_mma(A_fp8, B_fp8)
+C = acc_fp32 * scale_A * scale_B
+C_out = cast_or_quantize(C)</code></pre>
+        <p>只有当 <code>scale_A * scale_B</code> 对整个 K reduction 都不变时，scale 才能从求和中提出，在 mainloop 结束后统一应用。高性能实现会把 scale load、MMA、scale apply、输出 cast 或 requantize 融合起来，减少额外内存读写。</p>
+        <div class="warn"><strong>关键边界：</strong>如果 scale 沿 K-block 变化，就不能先把所有 FP8 product 累加完再乘一次 scale。每个 K-block 的 partial accumulator 都要乘自己的 <code>scale_A[kb] * scale_B[kb]</code> 后再进入总和；§11.7 展开这条路径。</div>
+
+        <h3>11.4 从 BF16 kernel 迁移到 FP8 时要改什么</h3>
+        <ol>
+          <li>global memory layout 要容纳 FP8 数据和 scale 数据。</li>
+          <li>load path 要加载 FP8 tile，同时加载对应 scale。</li>
+          <li>MMA 指令路径从 BF16 MMA 换成 FP8 MMA。</li>
+          <li>accumulator 通常仍用 FP32。</li>
+          <li>按 scale 粒度决定缩放位置：K 维恒定的 scale 可放到 epilogue；沿 K 变化的 block scale 必须进入 mainloop / block-scaled MMA。</li>
+          <li>epilogue 还要处理 bias、activation、输出 dtype，以及可能的 output scale。</li>
+          <li>如果输出继续 FP8，还要做 requantize，并按约定读取或写出新的 output scale / amax。</li>
+        </ol>
+        <h3>11.5 scale 粒度会改变 kernel 设计</h3>
+        <p>per-tensor scale 在整个 reduction 上恒定时，可以在 epilogue 里乘一个标量，最简单但最容易受 outlier 牵制。所谓 per-channel 必须说明轴：权重按输出通道量化时，scale 常沿 N 维；activation 按 token/row 量化时，scale 常沿 M 维。这些 scale 若不随 K 变化，仍可在输出 tile 上应用。per-block scale 一旦包含 K 维分块，scale load 和缩放就进入 mainloop，不能再被当作普通 epilogue 标量。</p>
+        <table>
+          <thead><tr><th>scale 粒度</th><th>kernel 代价</th><th>精度特点</th></tr></thead>
+          <tbody>
+            <tr><td>per-tensor</td><td>最小；scale 对 K 恒定时可在 epilogue 应用</td><td>容易被全局 outlier 牵制</td></tr>
+            <tr><td>per-row / per-column</td><td>按 M 或 N 广播 scale；输出 tile 需要对应向量</td><td>常用于 token/activation 或输出通道/weight</td></tr>
+            <tr><td>per-block，且沿 K 分块</td><td>每个 K stage 都要索引 scale，并缩放 partial sum 或由 block-scaled MMA 消费</td><td>局部动态范围更好，工程复杂度更高</td></tr>
+          </tbody>
+        </table>
+        <h3>11.6 FP8 的 accumulator 和输出</h3>
+        <p>FP8 GEMM 的常见安全路径仍使用 FP32 accumulator，但具体 accumulator 模式由硬件指令和库配置决定。原因和 BF16 一样：K 维累加误差需要受控。输出可以是 BF16/FP16/FP32，也可以重新量化成 FP8；如果输出 FP8，epilogue 还要决定 output scale，并处理 clipping 和 rounding。</p>
+        <div class="code-label">Concept sketch</div>
+        <pre><code>// 仍假设 input scale 在整个 K reduction 上恒定
+acc_fp32 = fp8_mma(A_fp8, B_fp8)
+y_fp32 = acc_fp32 * scale_a * scale_b + bias
+out_fp8 = quantize(y_fp32 / scale_out)</code></pre>
+        <p>即使 input scale 可以留到 K reduction 之后处理，scale apply、bias/activation、output scale 和再量化仍会增加 epilogue 的指令与访存；因此只比较 FP8/BF16 的 MMA 峰值，不能推导完整 kernel 的加速比。</p>
+        <h3>11.7 per-block scale 的 layout 和索引</h3>
+        <p>per-block scale 的难点不是多乘一个标量，而是 scale tensor 必须和 tile 形状、K-loop 顺序一起设计。下面用一个简化例子：A 的 scale 覆盖 <code>64 x 64</code> 子块，B 的 scale 也覆盖 <code>64 x 64</code> 子块。对某个固定的输出 scale-block <code>(mb, nb)</code>，每个 K-block 都有不同的 scale pair。</p>
+        <div class="code-label">Concept sketch</div>
+        <pre><code>// mb / kb / nb 是 64x64 scale block 的索引
+acc_fp32[mb, nb] = 0
+
+for kb in range(num_k_scale_blocks):
+  partial_fp32 = fp8_mma(
+      A_fp8[mb, kb],
+      B_fp8[kb, nb])
+
+  scale_a = ScaleA[mb, kb]
+  scale_b = ScaleB[kb, nb]
+  acc_fp32[mb, nb] += partial_fp32 * scale_a * scale_b
+
+y[mb, nb] = epilogue(acc_fp32[mb, nb])</code></pre>
+        <div class="formula">C[mb, nb] = Σ<sub>kb</sub> partial_fp32[mb, kb, nb] × ScaleA[mb, kb] × ScaleB[kb, nb]</div>
+        <p>公式的重点是 scale multiplication 位于 K-block 求和内部。实现上不一定真的生成一块独立的 <code>partial_fp32</code>：支持 block-scaled MMA 的架构可以把 data fragment 和 scale-factor fragment 一起交给 MMA；其他实现可能在 mainloop 中提升、缩放并累加 partial fragment。数学语义必须相同。</p>
+        <p>如果 scale block 和 CTA/MMA tile 不整齐对齐，kernel 会多出 predicate、额外 scale load，甚至跨 block 的 scale 拼接与 fragment 重排。实际工程常让 scale layout 和 mainloop 的消费粒度对齐，牺牲一点布局自由度，换取更简单的地址计算和更连续的 scale load。</p>
+        <h3>11.8 requantize：clipping、rounding、amax</h3>
+        <p>如果 GEMM 输出还要写成 FP8，epilogue 需要把 FP32 accumulator 重新映射回 FP8 范围。这个过程通常包含三件事：先按约定除以 output scale，再对目标 FP8 格式的可表达范围做 clipping，最后按硬件或库的策略 rounding。output scale 可以预先给定，也可以根据当前或历史 amax 动态更新；两种路径的同步和可复现性成本不同。</p>
+        <table>
+          <thead><tr><th>步骤</th><th>为什么需要</th><th>常见风险</th></tr></thead>
+          <tbody>
+            <tr><td>选择 output scale</td><td>决定 FP8 动态范围如何覆盖输出分布</td><td>scale 太小会大量 clipping，scale 太大有效精度下降</td></tr>
+            <tr><td>clipping</td><td>避免超出 E4M3/E5M2 可表达范围</td><td>outlier 多时会损失模型精度</td></tr>
+            <tr><td>rounding</td><td>把 FP32 映射到离散 FP8 值</td><td>不同 rounding 策略会影响误差分布和可复现性</td></tr>
+            <tr><td>amax 统计</td><td>给下一次 scale 更新提供动态范围信息</td><td>额外 reduction 可能让 epilogue 变重</td></tr>
+          </tbody>
+        </table>
+        <h3>11.9 为什么 FP8 epilogue 可能成为瓶颈</h3>
+        <p>BF16 GEMM 的 epilogue 可能只是 bias、activation 和 cast；FP8 epilogue 往往还要处理可从 K reduction 提出的 input scale、output scale、clipping/rounding，并可能写 amax 或 auxiliary tensor。沿 K 变化的 A/B block scale 属于 mainloop 成本，不应误记到 epilogue。mainloop 因为 FP8 Tensor Core 变快以后，剩余 epilogue 工作在总时间里的占比反而可能上升。</p>
+        <p>下面是 profile 的解释框架，不是某张 GPU 上的实测比例。对融合 kernel，mainloop/epilogue 占比通常需要结合 source-level counter、指令区间，或用“保留 mainloop、逐项关闭 epilogue 功能”的变体对照来估算，不能指望一个通用 NCU 指标直接给出百分比。</p>
+        <table>
+          <thead><tr><th>Profile 对比</th><th>BF16 常见解释</th><th>FP8 常见解释</th></tr></thead>
+          <tbody>
+            <tr><td>Mainloop 占比高</td><td>Tensor Core 或 shared pipeline 是主要瓶颈</td><td>scale load 已被很好隐藏，主要仍是 MMA</td></tr>
+            <tr><td>Epilogue 占比高</td><td>bias/activation/store 或小 M launch overhead 明显</td><td>scale apply、requantize、amax、额外 store 压过 mainloop 收益</td></tr>
+            <tr><td>HBM store 高</td><td>输出写回或未融合后处理过重</td><td>除了输出，可能还写 scale/amax/aux，需检查 epilogue fusion</td></tr>
+          </tbody>
+        </table>
+        <div class="blue">FP8 的性能收益来自更低的带宽需求、更高的 Tensor Core 吞吐和更小的存储占用；代价是 scale 管理与数值验证明显更复杂。</div>
+      </section>
+
+      <section id="cute">
+        <h2>12. CuTe / CUTLASS DSL：NVIDIA 生产实现的一条主力路径</h2>
+        <p>前面讲的是 GEMM kernel 的原理：tile、shared memory、register、Tensor Core、pipeline、epilogue。在 NVIDIA 生产实现中，常见路径不是从裸 CUDA 一行行维护所有地址计算，而是使用 CuTe / CUTLASS 3.x API 这类 DSL 和模板库。</p>
+        <h3>12.1 CuTe 在解决什么问题</h3>
+        <p>CuTe 的核心抽象是 <code>Tensor = pointer + layout</code>，以及用 <code>Shape</code>、<code>Stride</code>、<code>Layout</code>、<code>TiledMMA</code>、<code>TiledCopy</code> 描述数据如何被 CTA、warp 和 MMA 指令消费。它让你把“逻辑上的矩阵 tile”和“物理上的 shared/global/register 布局”分开表达。</p>
+        <div class="warn">名字容易混：CuTe 本体最早是 C++ template DSL，CUTLASS 3.x API 的 GEMM collective 建立在它上面；现在 NVIDIA 也提供 Python CuTe DSL，用 Python 语法写低层 GPU kernel，再 JIT/AOT 编译。因此 §12.3 的 C++ 代码更准确地说是“CUTLASS collective 代码，使用了 CuTe 类型”，不是手写 CuTe kernel。</div>
+        <h4>12.1.1 CuTe 极简心智模型</h4>
+        <p>读 CuTe 代码时，先不要从模板类型硬啃。把它看成三层：<code>Tensor</code> 保存指针和 layout，<code>Layout</code> 把逻辑坐标映射到物理 offset，<code>TiledMMA</code> 描述 warp 如何把 fragment 喂给 Tensor Core。</p>
+        <div class="code-label">Concept sketch</div>
+        <pre><code>// CuTe 风格示意，不是完整 kernel
+Tensor gA = make_tensor(make_gmem_ptr(A), make_layout(make_shape(M, K), make_stride(K, 1)));
+Tensor tileA = local_tile(gA, make_shape(BM, BK), make_coord(block_m, block_k));
+
+// Layout 决定 (m, k) 如何变成地址 offset
+// TiledMMA 决定 warp/lane 如何持有 A/B/C fragment
+auto tiled_mma = make_tiled_mma(mma_atom, warp_layout);
+auto thr_mma = tiled_mma.get_thread_slice(threadIdx.x);</code></pre>
+        <table>
+          <thead><tr><th>CuTe 名词</th><th>先按什么理解</th><th>对应本文概念</th></tr></thead>
+          <tbody>
+            <tr><td><code>Tensor</code></td><td>数据指针 + layout 的视图</td><td>global/shared/register tile</td></tr>
+            <tr><td><code>Layout</code></td><td>坐标到 offset 的函数</td><td>row-major、column-major、swizzle、padding</td></tr>
+            <tr><td><code>Shape</code></td><td>逻辑 tile 尺寸</td><td>BM/BN/BK、warp tile、MMA tile</td></tr>
+            <tr><td><code>TiledMMA</code></td><td>warp 到 MMA fragment 的分配规则</td><td>§4.1 和 §6.3 的 warp-level 分工</td></tr>
+          </tbody>
+        </table>
+        <div class="two-col">
+          <div class="card"><div class="mini-title">裸 CUDA 难点</div>地址计算散落在代码里，swizzle、bank conflict、TMA、MMA fragment、epilogue 很容易互相缠住。</div>
+          <div class="card"><div class="mini-title">CuTe / CUTLASS 路径</div>用 layout 和 collective 描述 mainloop/epilogue，让编译期类型系统承载 tile shape、copy atom、MMA atom 和 schedule。</div>
+        </div>
+        <table>
+          <thead><tr><th>名字</th><th>语言</th><th>典型代码形态</th><th>适合场景</th></tr></thead>
+          <tbody>
+            <tr><td>CuTe C++</td><td>C++ template</td><td><code>cute::Tensor</code>、<code>cute::Layout</code>、<code>TiledMMA</code>、<code>TiledCopy</code></td><td>理解 CUTLASS 内核、写极底层 kernel、精细控制布局</td></tr>
+            <tr><td>CUTLASS collective</td><td>C++ template</td><td><code>CollectiveBuilder</code>、<code>GemmUniversalAdapter</code></td><td>工程里组合高性能 GEMM；§12.3 的代码属于这一层</td></tr>
+            <tr><td>Python CuTe DSL</td><td>Python</td><td><code>import cutlass.cute as cute</code>、<code>@cute.kernel</code></td><td>新 kernel 快速迭代、减少 C++ 模板负担、面向 CUTLASS 4.x 路线</td></tr>
+          </tbody>
+        </table>
+        <h3>12.2 CUTLASS 3.x 的分层</h3>
+        <table>
+          <thead><tr><th>层级</th><th>作用</th><th>你通常关心什么</th></tr></thead>
+          <tbody>
+            <tr><td>CuTe</td><td>layout、tensor、copy、MMA 的底层 DSL</td><td>tile 如何映射到线程、warp、shared、fragment</td></tr>
+            <tr><td>Collective Mainloop</td><td>从 global/shared 到 MMA accumulator</td><td>A/B dtype、layout、TileShape、ClusterShape、stage、kernel schedule</td></tr>
+            <tr><td>Collective Epilogue</td><td>accumulator 到 D 输出</td><td>scale、bias、activation、amax、aux、输出 dtype</td></tr>
+            <tr><td>Device Adapter</td><td>把 kernel 包装成 host 可调用对象</td><td>problem shape、stride、workspace、initialize、run</td></tr>
+          </tbody>
+        </table>
+        <p>所以工程上常见的做法是：先用 CUTLASS 的 <code>CollectiveBuilder</code> 组合出一个 kernel，再对 tile shape、cluster shape、schedule 和 epilogue fusion 做调参。只有当 builder 覆盖不了需求时，才下沉到更底层的 CuTe kernel。</p>
+
+        <h3>12.3 Hopper FP8 GEMM：完整 CUTLASS 3.x collective 代码</h3>
+        <p>下面是一份教学版 Hopper FP8 GEMM。它保留了完整 host 侧流程：定义 CUTLASS/CuTe kernel 类型、分配 A/B/C/D、初始化输入、构造 <code>Gemm::Arguments</code>、申请 workspace、检查支持性、初始化并运行。真实项目应以 CUTLASS 仓库中的 <a href="https://github.com/NVIDIA/cutlass/tree/main/examples/54_hopper_fp8_warp_specialized_gemm"><code>examples/54_hopper_fp8_warp_specialized_gemm</code></a>、<a href="https://github.com/NVIDIA/cutlass/tree/main/examples/67_hopper_fp8_warp_specialized_gemm_with_blockwise_scaling"><code>examples/67_hopper_fp8_warp_specialized_gemm_with_blockwise_scaling</code></a> 和 Python CuTe DSL 示例为准。</p>
+        <details class="code-disclosure">
+          <summary>查看完整 Hopper FP8 CUTLASS C++ 代码</summary>
+          <div class="code-disclosure-body">
+        <div class="code-label">Production reference</div>
+        <pre><code>// hopper_fp8_gemm.cu
+// Teaching version: CUTLASS 3.x + CuTe shapes for Hopper FP8 GEMM.
+// It is intentionally compact, but keeps the complete host-side run path.
+//
+// Typical compile shape:
+//   nvcc -std=c++17 -arch=sm_90a -I${CUTLASS_ROOT}/include \
+//        -I${CUTLASS_ROOT}/tools/util/include hopper_fp8_gemm.cu -o hopper_fp8_gemm
+
+#include &lt;iostream&gt;
+
+#include "cutlass/cutlass.h"
+#include "cutlass/numeric_types.h"
+#include "cutlass/util/host_tensor.h"
+#include "cutlass/util/device_memory.h"
+#include "cutlass/util/reference/host/tensor_fill.h"
+#include "cutlass/util/reference/host/tensor_compare.h"
+#include "cutlass/gemm/device/gemm_universal_adapter.h"
+#include "cutlass/gemm/kernel/gemm_universal.hpp"
+#include "cutlass/gemm/collective/collective_builder.hpp"
+#include "cutlass/epilogue/collective/collective_builder.hpp"
+#include "cutlass/epilogue/thread/activation.h"
+#include "cutlass/epilogue/fusion/operations.hpp"
+#include "cute/tensor.hpp"
+
+using namespace cute;
+
+using ElementA = cutlass::float_e4m3_t;
+using ElementB = cutlass::float_e4m3_t;
+using ElementC = cutlass::half_t;
+using ElementD = cutlass::half_t;
+using ElementAccumulator = float;
+using ElementCompute = float;
+using ElementAux = ElementD;
+using ElementAmax = float;
+using ElementBias = float;
+
+using LayoutA = cutlass::layout::RowMajor;
+using LayoutB = cutlass::layout::ColumnMajor;
+using LayoutC = cutlass::layout::ColumnMajor;
+using LayoutD = cutlass::layout::ColumnMajor;
+using LayoutAux = LayoutD;
+
+// Alignment is expressed in elements. For FP8, 128 bits means 16 elements.
+constexpr int AlignmentA = 128 / cutlass::sizeof_bits&lt;ElementA&gt;::value;
+constexpr int AlignmentB = 128 / cutlass::sizeof_bits&lt;ElementB&gt;::value;
+constexpr int AlignmentC = 128 / cutlass::sizeof_bits&lt;ElementC&gt;::value;
+constexpr int AlignmentD = 128 / cutlass::sizeof_bits&lt;ElementD&gt;::value;
+
+using ArchTag = cutlass::arch::Sm90;
+using OperatorClass = cutlass::arch::OpClassTensorOp;
+
+// This is the CTA-level tile discussed earlier as BM/BN/BK.
+using TileShape = Shape&lt;_128, _128, _128&gt;;
+using ClusterShape = Shape&lt;_1, _2, _1&gt;;
+
+using KernelSchedule =
+    cutlass::gemm::KernelTmaWarpSpecializedCooperative;
+using EpilogueSchedule =
+    cutlass::epilogue::TmaWarpSpecializedCooperative;
+
+using EpilogueTile = cutlass::epilogue::collective::EpilogueTileAuto;
+using FusionOperation =
+    cutlass::epilogue::fusion::ScaledLinCombPerRowBiasEltActAmaxAux&lt;
+        LayoutAux,
+        cutlass::epilogue::thread::ReLU,
+        ElementD,
+        ElementCompute,
+        ElementAux,
+        ElementAmax,
+        ElementBias,
+        ElementC&gt;;
+
+using CollectiveEpilogue =
+    typename cutlass::epilogue::collective::CollectiveBuilder&lt;
+        ArchTag, OperatorClass,
+        TileShape, ClusterShape, EpilogueTile,
+        ElementAccumulator, ElementCompute,
+        ElementC, LayoutC, AlignmentC,
+        ElementD, LayoutD, AlignmentD,
+        EpilogueSchedule,
+        FusionOperation
+    &gt;::CollectiveOp;
+
+using CollectiveMainloop =
+    typename cutlass::gemm::collective::CollectiveBuilder&lt;
+        ArchTag, OperatorClass,
+        ElementA, LayoutA, AlignmentA,
+        ElementB, LayoutB, AlignmentB,
+        ElementAccumulator,
+        TileShape, ClusterShape,
+        cutlass::gemm::collective::StageCountAutoCarveout&lt;
+            static_cast&lt;int&gt;(sizeof(typename CollectiveEpilogue::SharedStorage))
+        &gt;,
+        KernelSchedule
+    &gt;::CollectiveOp;
+
+using GemmKernel =
+    cutlass::gemm::kernel::GemmUniversal&lt;
+        Shape&lt;int, int, int, int&gt;,
+        CollectiveMainloop,
+        CollectiveEpilogue
+    &gt;;
+
+using Gemm = cutlass::gemm::device::GemmUniversalAdapter&lt;GemmKernel&gt;;
+using StrideA = typename GemmKernel::StrideA;
+using StrideB = typename GemmKernel::StrideB;
+using StrideC = typename GemmKernel::StrideC;
+using StrideD = typename GemmKernel::StrideD;
+
+template &lt;class Element, class Layout&gt;
+void fill_random(cutlass::HostTensor&lt;Element, Layout&gt;&amp; tensor, int seed) {
+  int bits = cutlass::sizeof_bits&lt;Element&gt;::value;
+  double scope = bits &lt;= 8 ? 2.0 : 8.0;
+  cutlass::reference::host::TensorFillRandomUniform(
+      tensor.host_view(), seed, scope, -scope, 0);
+  tensor.sync_device();
+}
+
+int main() {
+  int M = 4096;
+  int N = 4096;
+  int K = 4096;
+  int L = 1;
+
+  auto stride_A = cutlass::make_cute_packed_stride(
+      StrideA{}, cute::make_shape(M, K, L));
+  auto stride_B = cutlass::make_cute_packed_stride(
+      StrideB{}, cute::make_shape(N, K, L));
+  auto stride_C = cutlass::make_cute_packed_stride(
+      StrideC{}, cute::make_shape(M, N, L));
+  auto stride_D = cutlass::make_cute_packed_stride(
+      StrideD{}, cute::make_shape(M, N, L));
+
+  cutlass::HostTensor&lt;ElementA, LayoutA&gt; tensor_A({M, K});
+  cutlass::HostTensor&lt;ElementB, LayoutB&gt; tensor_B({K, N});
+  cutlass::HostTensor&lt;ElementC, LayoutC&gt; tensor_C({M, N});
+  cutlass::HostTensor&lt;ElementD, LayoutD&gt; tensor_D({M, N});
+
+  fill_random(tensor_A, 2026);
+  fill_random(tensor_B, 2027);
+  fill_random(tensor_C, 2028);
+  tensor_D.sync_device();
+
+  typename Gemm::Arguments args{
+    cutlass::gemm::GemmUniversalMode::kGemm,
+    {M, N, K, L},
+    {tensor_A.device_data(), stride_A,
+     tensor_B.device_data(), stride_B},
+    {
+      {}, // fusion args; filled below
+      tensor_C.device_data(), stride_C,
+      tensor_D.device_data(), stride_D
+    }
+  };
+
+  // Epilogue computes roughly:
+  // D = activation(alpha * scale_a * scale_b * accumulator
+  //              + beta * scale_c * C + bias)
+  auto&amp; fusion = args.epilogue.thread;
+  fusion.alpha = 1.0f;
+  fusion.beta = 0.0f;
+  fusion.scale_a = 1.0f;
+  fusion.scale_b = 1.0f;
+  fusion.scale_c = 1.0f;
+  fusion.scale_d = 1.0f;
+  fusion.scale_aux = 1.0f;
+  fusion.bias_ptr = nullptr;
+  fusion.aux_ptr = nullptr;
+  fusion.amax_D_ptr = nullptr;
+  fusion.amax_aux_ptr = nullptr;
+
+  Gemm gemm;
+  size_t workspace_size = Gemm::get_workspace_size(args);
+  cutlass::device_memory::allocation&lt;uint8_t&gt; workspace(workspace_size);
+
+  cutlass::Status status = gemm.can_implement(args);
+  if (status != cutlass::Status::kSuccess) {
+    std::cerr &lt;&lt; "GEMM configuration is not supported\n";
+    return -1;
+  }
+
+  status = gemm.initialize(args, workspace.get());
+  if (status != cutlass::Status::kSuccess) {
+    std::cerr &lt;&lt; "GEMM initialization failed\n";
+    return -1;
+  }
+
+  status = gemm.run();
+  if (status != cutlass::Status::kSuccess) {
+    std::cerr &lt;&lt; "GEMM run failed\n";
+    return -1;
+  }
+
+  // cudaDeviceSynchronize();
+  tensor_D.sync_host();
+  std::cout &lt;&lt; "Hopper FP8 GEMM finished\n";
+  return 0;
+}</code></pre>
+          </div>
+        </details>
+
+        <h3>12.4 blockwise scaling FP8 要多什么</h3>
+        <p>上面的代码是“普通 FP8 A/B 输入”的主线骨架。LLM 推理中更常见的是 blockwise scaling：A/B 除了 FP8 数据外，还要带 scale tensor。CUTLASS Hopper 示例会把 A 和 scale-A 组合成一个 tuple layout，把 B 和 scale-B 组合成一个 tuple layout，mainloop 在 MMA 前把 scale 带入。</p>
+        <div class="code-label">Concept sketch</div>
+        <pre><code>// 概念差异：普通 FP8
+ElementA, LayoutA, AlignmentA
+ElementB, LayoutB, AlignmentB
+
+// blockwise scaling FP8
+ElementA, cute::tuple&lt;LayoutA, LayoutSFA&gt;, AlignmentA
+ElementB, cute::tuple&lt;LayoutB, LayoutSFB&gt;, AlignmentB</code></pre>
+        <p>在 Hopper blockwise FP8 示例里，scale layout 通常由 tile shape 推导，例如 <code>sm90_trivial_blockwise_scale_config(TileShape{})</code> 再得到 <code>LayoutSFA/LayoutSFB</code>。这样 scale 的分块方式和 <code>BM/BN/BK</code> 绑定，避免 epilogue 或 mainloop 里临时做复杂索引。</p>
+        <div class="note">把 FP8 GEMM 写到生产级时，CuTe/CUTLASS 的价值不是“少写几行代码”，而是把 tile、layout、TMA、MMA、scale、epilogue 的约束放进类型和 collective 里，让 kernel 更容易系统性调参。</div>
+
+        <h3>12.5 Python CuTe DSL：运行入口与源码版本</h3>
+        <p>Python CuTe DSL 的完整 GEMM kernel 不是几十行教学代码，而是包含 TMA descriptor、shared layout、pipeline barrier、TMEM、MMA、epilogue、reference check、benchmark 和 cold-L2 workspace 的工程实现。本节保留可运行命令，并从固定版本中摘取关键路径；完整文件仍以官方仓库为准。</p>
+        <div class="note">下文代码固定到 NVIDIA CUTLASS commit <a href="https://github.com/NVIDIA/cutlass/commit/d01487db82c79df188b78b3f35b8aa67fcd864fe"><code>d01487d</code></a>（2026-07-16），并遵循仓库的 <a href="https://github.com/NVIDIA/cutlass/blob/d01487db82c79df188b78b3f35b8aa67fcd864fe/LICENSE.txt">BSD-3-Clause license</a>。固定 commit 很重要：CuTe DSL 的 API 和示例目录仍在演进，直接阅读 <code>main</code> 可能和本文行号不一致。</div>
+        <table class="path-table">
+          <thead><tr><th>目标</th><th>官方完整文件</th><th>说明</th></tr></thead>
+          <tbody>
+            <tr><td>普通 FP8 dense GEMM</td><td><a href="https://github.com/NVIDIA/cutlass/blob/d01487db82c79df188b78b3f35b8aa67fcd864fe/examples/python/CuTeDSL/cute/blackwell/kernel/dense_gemm/dense_gemm.py"><code>examples/python/CuTeDSL/cute/blackwell/kernel/dense_gemm/dense_gemm.py</code></a></td><td>A/B 同 dtype，可用 <code>Float8E4M3FN</code> 或 <code>Float8E5M2</code>，accumulator 通常设 <code>Float32</code></td></tr>
+            <tr><td>blockscaled FP8 / MXF8 GEMM</td><td><a href="https://github.com/NVIDIA/cutlass/blob/d01487db82c79df188b78b3f35b8aa67fcd864fe/examples/python/CuTeDSL/cute/blackwell/kernel/blockscaled_gemm/dense_blockscaled_gemm_persistent.py"><code>examples/python/CuTeDSL/cute/blackwell/kernel/blockscaled_gemm/dense_blockscaled_gemm_persistent.py</code></a></td><td>A/B 数据和 SFA/SFB scale tensor 一起参与 mainloop，更接近低精度推理里的真实路线</td></tr>
+          </tbody>
+        </table>
+        <p>普通 FP8 dense GEMM 的完整运行命令：</p>
+        <div class="code-label">Production command</div>
+        <pre><code>cd ${CUTLASS_ROOT}
+
+python examples/python/CuTeDSL/cute/blackwell/kernel/dense_gemm/dense_gemm.py \
+  --ab_dtype Float8E4M3FN \
+  --c_dtype Float16 \
+  --acc_dtype Float32 \
+  --a_major k \
+  --b_major n \
+  --c_major n \
+  --mma_tiler_mn 128,128 \
+  --cluster_shape_mn 1,1 \
+  --mnkl 4096,4096,4096,1 \
+  --use_tma_store \
+  --warmup_iterations 1 \
+  --iterations 10</code></pre>
+        <p>blockscaled FP8 / MXF8 GEMM 的完整运行命令：</p>
+        <div class="code-label">Production command</div>
+        <pre><code>cd ${CUTLASS_ROOT}
+
+python examples/python/CuTeDSL/cute/blackwell/kernel/blockscaled_gemm/dense_blockscaled_gemm_persistent.py \
+  --a_dtype Float8E4M3FN \
+  --b_dtype Float8E4M3FN \
+  --sf_dtype Float8E8M0FNU \
+  --sf_vec_size 32 \
+  --c_dtype Float16 \
+  --a_major k \
+  --b_major n \
+  --c_major n \
+  --mma_tiler_mn 128,128 \
+  --cluster_shape_mn 1,1 \
+  --mnkl 4096,4096,4096,1 \
+  --warmup_iterations 1 \
+  --iterations 10</code></pre>
+        <p>这里的 <code>--a_major k</code> 表示 A 的 K 维连续，等价于常见 row-major A；<code>--b_major n</code> 表示 B 的 N 维连续，也等价于常见 row-major B。参数名写的是逻辑连续维，不是直接写 RowMajor/ColumnMajor，所以读命令时要先结合矩阵形状 <code>A[M,K]</code>、<code>B[K,N]</code> 判断。CuTe DSL 仍在快速演进；实际运行前应先对当前 checkout 执行 <code>python .../dense_gemm.py --help</code>，确认参数名与支持的 dtype。</p>
+        <h3 id="pycute-dense">12.6 普通 FP8 dense kernel：从 host 到 device</h3>
+        <p><code>dense_gemm.py</code> 并不是“Python 调一个现成 GEMM”。Python 代码先把 dtype、layout、tile 和 cluster 组织成 CuTe 对象，<code>cute.compile</code> 再把这些静态信息编译成目标 GPU kernel。下面的命令把 A/B dtype 设成 FP8；同一个 <code>DenseGemmKernel</code> 类也能被其他受支持 dtype 专门化。</p>
+        <div class="diagram">
+          <div class="diagram-title">Python CuTe DSL：编译路径与运行路径</div>
+          <div class="flow">
+            <div><strong>run()</strong><br>准备 tensor 与参数</div>
+            <div><strong>cute.compile(...)</strong><br>驱动 JIT 专门化</div>
+            <div><strong>@cute.jit __call__</strong><br>生成 layout / TMA / launch stub</div>
+            <div><strong>compiled_gemm(...)</strong><br>提交 GPU launch</div>
+            <div class="hot"><strong>@cute.kernel</strong><br>TMA → tcgen05 → epilogue</div>
+          </div>
+        </div>
+
+        <h4>12.6.1 <code>run()</code>：先实例化，再编译</h4>
+        <div class="code-label">Official excerpt · dense_gemm.py L1639-L1663</div>
+        <pre data-source-file="dense" data-source-lines="1639-1663"><code>a_tensor, b_tensor, c_tensor, a_torch_cpu, b_torch_cpu, c_torch_cpu, c_torch_gpu = (
+    create_tensors(l, m, n, k, a_major, b_major, c_major, ab_dtype, c_dtype)
+)
+
+# Build GEMM object
+gemm = DenseGemmKernel(
+    acc_dtype, use_2cta_instrs, mma_tiler_mn, cluster_shape_mn, use_tma_store
+)
+
+# Check if configuration can be implemented
+can_implement = gemm.can_implement(a_tensor, b_tensor, c_tensor)
+if not can_implement:
+    raise ValueError(
+        f"The current config which is invalid/unsupported: use_2cta_instrs = {use_2cta_instrs}, "
+        f"mma_tiler_mn = {mma_tiler_mn}, cluster_shape_mn = {cluster_shape_mn}, "
+        f"use_tma_store = {use_tma_store}"
+    )
+max_active_clusters = utils.HardwareInfo().get_max_active_clusters(
+    cluster_shape_mn[0] * cluster_shape_mn[1]
+)
+compiled_gemm = cute.compile(gemm, a_tensor, b_tensor, c_tensor, current_stream)
+
+if not skip_ref_check:
+    compiled_gemm(a_tensor, b_tensor, c_tensor, current_stream)
+    compare(a_torch_cpu, b_torch_cpu, c_torch_gpu, c_dtype, tolerance)</code></pre>
+        <p class="source-ref"><a href="https://github.com/NVIDIA/cutlass/blob/d01487db82c79df188b78b3f35b8aa67fcd864fe/examples/python/CuTeDSL/cute/blackwell/kernel/dense_gemm/dense_gemm.py#L1639-L1663">查看固定版本中的原始行</a></p>
+        <p><code>create_tensors</code> 同时准备 PyTorch tensor 和带动态 layout 的 <code>cute.Tensor</code> view。随后构造的 <code>DenseGemmKernel</code> 还不是已编译 kernel；它保存 accumulator dtype、MMA tiler、cluster shape 和 store 策略。<code>can_implement</code> 先验证 dtype、连续维对齐、tile/cluster 组合与输出边界，<code>cute.compile</code> 才依据对象配置及 A/B/C tensor 的类型和 layout 生成可调用的 <code>compiled_gemm</code>。</p>
+        <p><code>cute.compile(gemm, ...)</code> 以带 <code>@cute.jit</code> 的 <code>gemm.__call__</code> 为编译入口：编译器据此专门化 layout、TMA atom、grid 和 kernel launch stub，并产出 <code>compiled_gemm</code>。第一次 <code>compiled_gemm(...)</code> 用来做 reference check，benchmark 则复用这一编译结果。也就是说，Python 在这里主要负责<strong>配置、编译和调度</strong>，矩阵主循环仍在 <code>@cute.kernel</code> 生成的 GPU 代码里。</p>
+        <div class="warn">这个固定版本在 dense 路径里计算了 <code>max_active_clusters</code>，但没有把它传给 <code>DenseGemmKernel</code>；persistent blockscaled 路径才用它限制 grid。读工程示例时应沿参数实际传递关系判断作用，不能只根据局部变量名推断。</div>
+
+        <h4>12.6.2 <code>@cute.jit __call__</code>：把 tensor 和 tile 变成 TMA 描述</h4>
+        <div class="code-label">Official excerpt · dense_gemm.py L377-L413</div>
+        <pre data-source-file="dense" data-source-lines="377-413"><code># Setup TMA load for A
+a_op = sm100_utils.cluster_shape_to_tma_atom_A(
+    self.cluster_shape_mn, tiled_mma.thr_id
+)
+a_smem_layout = cute.slice_(self.a_smem_layout_staged, (None, None, None, 0))
+tma_atom_a, tma_tensor_a = cute.nvgpu.make_tiled_tma_atom_A(
+    a_op,
+    a,
+    a_smem_layout,
+    self.mma_tiler,
+    tiled_mma,
+    self.cluster_layout_vmnk.shape,
+    internal_type=(
+        cutlass.TFloat32 if a.element_type is cutlass.Float32 else None
+    ),
+)
+
+# Setup TMA load for B
+b_op = sm100_utils.cluster_shape_to_tma_atom_B(
+    self.cluster_shape_mn, tiled_mma.thr_id
+)
+b_smem_layout = cute.slice_(self.b_smem_layout_staged, (None, None, None, 0))
+tma_atom_b, tma_tensor_b = cute.nvgpu.make_tiled_tma_atom_B(
+    b_op,
+    b,
+    b_smem_layout,
+    self.mma_tiler,
+    tiled_mma,
+    self.cluster_layout_vmnk.shape,
+    internal_type=(
+        cutlass.TFloat32 if b.element_type is cutlass.Float32 else None
+    ),
+)
+
+a_copy_size = cute.size_in_bytes(self.a_dtype, a_smem_layout)
+b_copy_size = cute.size_in_bytes(self.b_dtype, b_smem_layout)
+self.num_tma_load_bytes = (a_copy_size + b_copy_size) * atom_thr_size</code></pre>
+        <p class="source-ref"><a href="https://github.com/NVIDIA/cutlass/blob/d01487db82c79df188b78b3f35b8aa67fcd864fe/examples/python/CuTeDSL/cute/blackwell/kernel/dense_gemm/dense_gemm.py#L377-L413">查看固定版本中的原始行</a></p>
+        <p><code>make_tiled_tma_atom_A/B</code> 把五类信息绑定在一起：global tensor、单 stage 的 shared layout、MMA tile、<code>TiledMMA</code> 的线程组织，以及 cluster layout。返回的 <code>tma_atom_a</code> 是 copy 操作描述，<code>tma_tensor_a</code> 是按照该描述重解释后的 global tensor view；二者不是已经搬入 shared memory 的数据。</p>
+        <p><code>self.num_tma_load_bytes</code> 也不是“预估带宽”。后面的 TMA pipeline 会把它作为 barrier 的 transaction byte count：只有该 stage 对应的 A/B 字节都到达，消费者才能把 stage 判为 ready。A/B multicast 是否启用，则由 cluster shape 和 TMA atom 的选择共同决定。</p>
+
+        <h4>12.6.3 Mainloop：等待 stage，发出 tcgen05 MMA，再释放 stage</h4>
+        <div class="code-label">Official excerpt · dense_gemm.py L771-L799</div>
+        <pre data-source-file="dense" data-source-lines="771-799"><code>    if is_leader_cta:
+        # Conditionally wait for AB buffer full
+        consumer_handle = ab_consumer.wait_and_advance(peek_ab_full_status)
+
+        # tCtAcc += tCrA * tCrB
+        num_kblks = cute.size(tCrA, mode=[2])
+        for kblk_idx in cutlass.range(num_kblks, unroll_full=True):
+            kblk_crd = (None, None, kblk_idx, consumer_handle.index)
+
+            cute.gemm(
+                tiled_mma, tCtAcc, tCrA[kblk_crd], tCrB[kblk_crd], tCtAcc
+            )
+            # Enable accumulate on tCtAcc after first kblock
+            tiled_mma.set(tcgen05.Field.ACCUMULATE, True)
+
+        # Async arrive AB buffer empty
+        consumer_handle.release()
+
+    if k_tile_idx + 1 &lt; k_tile_cnt - prefetch_k_tile_cnt:
+        # Peek (try_wait) AB buffer empty for k_tile = prefetch_k_tile_cnt + k_tile + 1
+        peek_ab_empty_status = ab_producer.try_acquire()
+
+    if k_tile_idx + 1 &lt; k_tile_cnt and is_leader_cta:
+        # Peek (try_wait) AB buffer full for k_tile = k_tile + 1
+        peek_ab_full_status = ab_consumer.try_wait()
+
+# Async arrive accumulator buffer full
+if is_leader_cta:
+    acc_pipeline.producer_commit(acc_producer_state)</code></pre>
+        <p class="source-ref"><a href="https://github.com/NVIDIA/cutlass/blob/d01487db82c79df188b78b3f35b8aa67fcd864fe/examples/python/CuTeDSL/cute/blackwell/kernel/dense_gemm/dense_gemm.py#L771-L799">查看固定版本中的原始行</a></p>
+        <p>这段代码位于 producer 已经发出 TMA load 之后。<code>wait_and_advance</code> 返回当前可消费的 stage；<code>consumer_handle.index</code> 选择 shared-memory ring buffer 中对应的 A/B fragment。内层 <code>kblk_idx</code> 再把一个 CTA K tile 拆成 tcgen05 MMA 能直接处理的 K fragment。</p>
+        <p><code>tCtAcc</code> 的名字里是 <code>t</code>，因为 Blackwell 版本把 accumulator 放在 TMEM，而不是普通线程寄存器数组。第一次 <code>cute.gemm</code> 后设置 <code>ACCUMULATE=True</code>，后续 MMA 才读旧 accumulator 并继续累加。<code>consumer_handle.release()</code> 把当前 A/B stage 归还 producer；K-loop 完成后，<code>acc_pipeline.producer_commit</code> 再通知 epilogue accumulator 已就绪。</p>
+
+        <h4>12.6.4 Epilogue：TMEM → register → shared → global</h4>
+        <div class="code-label">Official excerpt · dense_gemm.py L1011-L1049</div>
+        <pre data-source-file="dense" data-source-lines="1011-1049"><code>subtile_cnt = cute.size(tTR_tAcc.shape, mode=[3])
+for subtile_idx in cutlass.range(subtile_cnt):
+    #
+    # Load accumulator from tensor memory buffer to register
+    #
+    tTR_tAcc_mn = tTR_tAcc[(None, None, None, subtile_idx)]
+    cute.copy(tiled_copy_t2r, tTR_tAcc_mn, tTR_rAcc)
+
+    #
+    # Perform epilogue op on accumulator and convert to C type
+    #
+    acc_vec = tiled_copy_r2s.retile(tTR_rAcc).load()
+    acc_vec = epilogue_op(acc_vec.to(self.c_dtype))
+    tRS_rC.store(acc_vec)
+
+    #
+    # Store C to shared memory
+    #
+    c_buffer = subtile_idx % self.num_c_stage
+    cute.copy(tiled_copy_r2s, tRS_rC, tRS_sC[(None, None, None, c_buffer)])
+    # Fence and barrier to make sure shared memory store is visible to TMA store
+    cute.arch.fence_proxy(
+        "async.shared",
+        space="cta",
+    )
+    pipeline.sync(barrier_id=1)
+
+    # TMA store C to global memory
+    if warp_idx == 0:
+        cute.copy(
+            tma_atom_c, bSG_sC[(None, c_buffer)], bSG_gC[(None, subtile_idx)]
+        )
+        # Fence and barrier to make sure TMA store is completed to recollect C buffer
+        c_pipeline.producer_commit()
+        c_pipeline.producer_acquire()
+    pipeline.sync(barrier_id=1)
+
+# Wait for C store complete
+c_pipeline.producer_tail()</code></pre>
+        <p class="source-ref"><a href="https://github.com/NVIDIA/cutlass/blob/d01487db82c79df188b78b3f35b8aa67fcd864fe/examples/python/CuTeDSL/cute/blackwell/kernel/dense_gemm/dense_gemm.py#L1011-L1049">查看固定版本中的原始行</a></p>
+        <p>TMA store 不能直接读取 TMEM accumulator，因此输出要经过两次显式重排：<code>tiled_copy_t2r</code> 先把一个 epilogue subtile 从 TMEM 搬到 register，<code>tiled_copy_r2s</code> 再把转换后的结果写入 shared C buffer。<code>epilogue_op</code> 和 output dtype 转换发生在 register vector 上。</p>
+        <p><code>fence_proxy("async.shared")</code> 与 CTA barrier 保证 shared store 对 TMA 可见，warp 0 随后发出 shared-to-global TMA store。<code>PipelineTmaStore</code> 控制 C buffer 何时可以复用。这里也能看到：即使 mainloop 已经结束，输出重排、类型转换和异步 store 仍是一条独立流水线。</p>
+
+        <h3 id="pycute-blockscaled">12.7 Blockscaled FP8：SFA/SFB 如何进入 mainloop</h3>
+        <p>普通 dense 示例的 kernel 参数只有 A、B、C；如果模型使用沿 K 分块的 scale，SFA/SFB 就不能留到 epilogue。Blackwell blockscaled kernel 把 scale factor 作为独立 tensor，与 A/B 一起经过 TMA、shared pipeline 和 TMEM，再由 block-scaled tcgen05 MMA 在每个 K tile 内消费。</p>
+        <div class="table-scroll comparison-scroll" role="region" aria-label="普通 dense FP8 与 Blockscaled FP8 对照" tabindex="0">
+          <table class="comparison-table">
+            <thead><tr><th>维度</th><th>普通 dense FP8</th><th>Blockscaled FP8</th></tr></thead>
+            <tbody>
+              <tr><td>Kernel operand</td><td>A、B、C；不含 block scale tensor</td><td>A、B、SFA、SFB、C</td></tr>
+              <tr><td>每个 K stage 搬运</td><td>A tile + B tile</td><td>A + B + 对应的 SFA + SFB</td></tr>
+              <tr><td>MMA operand</td><td><code>A_fragment</code>、<code>B_fragment</code></td><td><code>[A_fragment, SFA]</code>、<code>[B_fragment, SFB]</code></td></tr>
+              <tr><td>Scale 应用位置</td><td>kernel 内没有 K-block scale</td><td>位于 K-loop 内，由 block-scaled MMA 消费</td></tr>
+              <tr><td>调度</td><td>固定 grid 的 dense kernel</td><td>persistent tile scheduler + 专用 TMA/MMA/epilogue warps</td></tr>
+            </tbody>
+          </table>
+        </div>
+        <div class="diagram">
+          <div class="diagram-title">Blockscaled persistent kernel 的数据流</div>
+          <div class="flow">
+            <div><strong>TMA warp</strong><br>A / B / SFA / SFB</div>
+            <div><strong>Staged SMEM</strong><br>同一 barrier 管理</div>
+            <div><strong>MMA warp</strong><br>SFA/SFB: SMEM → TMEM</div>
+            <div class="hot"><strong>tcgen05 MMA</strong><br>[A,SFA] × [B,SFB]</div>
+            <div><strong>Epilogue warps</strong><br>TMEM → C</div>
+          </div>
+        </div>
+
+        <h4>12.7.1 Warp specialization：192 个线程不是做同一件事</h4>
+        <div class="code-label">Official excerpt · blockscaled persistent L194-L218</div>
+        <pre data-source-file="blockscaled" data-source-lines="194-218"><code>self.acc_dtype = cutlass.Float32
+self.sf_vec_size = sf_vec_size
+self.use_2cta_instrs = mma_tiler_mn[0] == 256
+self.cluster_shape_mn = cluster_shape_mn
+# K dimension is deferred in _setup_attributes
+self.mma_tiler = (*mma_tiler_mn, 1)
+
+self.cta_group = (
+    tcgen05.CtaGroup.TWO if self.use_2cta_instrs else tcgen05.CtaGroup.ONE
+)
+
+self.occupancy = 1
+# Set specialized warp ids
+self.epilog_warp_id = (
+    0,
+    1,
+    2,
+    3,
+)
+self.mma_warp_id = 4
+self.tma_warp_id = 5
+self.threads_per_warp = 32
+self.threads_per_cta = self.threads_per_warp * len(
+    (self.mma_warp_id, self.tma_warp_id, *self.epilog_warp_id)
+)</code></pre>
+        <p class="source-ref"><a href="https://github.com/NVIDIA/cutlass/blob/d01487db82c79df188b78b3f35b8aa67fcd864fe/examples/python/CuTeDSL/cute/blackwell/kernel/blockscaled_gemm/dense_blockscaled_gemm_persistent.py#L194-L218">查看固定版本中的原始行</a></p>
+        <p>一个 CTA 有 6 个 warp：warp 0-3 负责 epilogue，warp 4 专门发出 MMA，warp 5 专门发出 TMA。TMA warp 可以继续为后续 K stage 或后续 output tile 搬数据，而 MMA warp 消费当前 stage；四个 epilogue warp 则并行处理 TMEM accumulator 的输出 subtile。这是 warp specialization，不是把 192 个线程平均分给一个标量循环。</p>
+        <p>kernel 还是 persistent 的：TMA、MMA 和 epilogue 角色各自维护 <code>StaticPersistentTileScheduler</code> 状态，在完成一个 output tile 后继续领取下一 tile。三个角色通过 A/B pipeline、accumulator pipeline、TMEM allocation barrier 和 epilogue barrier 对齐生命周期。</p>
+
+        <h4>12.7.2 SFA/SFB 有自己的逻辑 layout 和 TMA atom</h4>
+        <div class="code-label">Official excerpt · blockscaled persistent L478-L500</div>
+        <pre data-source-file="blockscaled" data-source-lines="478-500"><code># Setup sfa/sfb tensor by filling A/B tensor to scale factor atom layout
+# ((Atom_M, Rest_M),(Atom_K, Rest_K),RestL)
+sfa_layout = blockscaled_utils.tile_atom_to_shape_SF(
+    a_tensor.shape, self.sf_vec_size
+)
+sfa_tensor = cute.make_tensor(sfa_ptr, sfa_layout)
+
+# ((Atom_N, Rest_N),(Atom_K, Rest_K),RestL)
+sfb_layout = blockscaled_utils.tile_atom_to_shape_SF(
+    b_tensor.shape, self.sf_vec_size
+)
+sfb_tensor = cute.make_tensor(sfb_ptr, sfb_layout)
+
+tiled_mma = sm100_utils.make_blockscaled_trivial_tiled_mma(
+    self.a_dtype,
+    self.b_dtype,
+    self.a_major_mode,
+    self.b_major_mode,
+    self.sf_dtype,
+    self.sf_vec_size,
+    self.cta_group,
+    self.mma_inst_shape_mn,
+)</code></pre>
+        <p class="source-ref"><a href="https://github.com/NVIDIA/cutlass/blob/d01487db82c79df188b78b3f35b8aa67fcd864fe/examples/python/CuTeDSL/cute/blackwell/kernel/blockscaled_gemm/dense_blockscaled_gemm_persistent.py#L478-L500">查看固定版本中的原始行</a></p>
+        <p><code>tile_atom_to_shape_SF</code> 根据 A/B 的逻辑 shape 和 <code>sf_vec_size</code> 构造 scale tensor：SFA 与 A 的 M/K 分块对应，SFB 与 B 的 N/K 分块对应。它们不是把一个一维 scale 数组随便挂到 GEMM 参数上；layout 必须表达“哪个 scale 覆盖哪段 K 数据”，并匹配 block-scaled MMA 的 scale-factor atom。</p>
+
+        <div class="code-label">Official excerpt · blockscaled persistent L548-L580</div>
+        <pre data-source-file="blockscaled" data-source-lines="548-580"><code># Setup TMA load for SFA
+sfa_op = sm100_utils.cluster_shape_to_tma_atom_A(
+    self.cluster_shape_mn, tiled_mma.thr_id
+)
+sfa_smem_layout = cute.slice_(
+    self.sfa_smem_layout_staged, (None, None, None, 0)
+)
+tma_atom_sfa, tma_tensor_sfa = cute.nvgpu.make_tiled_tma_atom_A(
+    sfa_op,
+    sfa_tensor,
+    sfa_smem_layout,
+    self.mma_tiler,
+    tiled_mma,
+    self.cluster_layout_vmnk.shape,
+    internal_type=cutlass.Int16,
+)
+
+# Setup TMA load for SFB
+sfb_op = sm100_utils.cluster_shape_to_tma_atom_SFB(
+    self.cluster_shape_mn, tiled_mma.thr_id
+)
+sfb_smem_layout = cute.slice_(
+    self.sfb_smem_layout_staged, (None, None, None, 0)
+)
+tma_atom_sfb, tma_tensor_sfb = cute.nvgpu.make_tiled_tma_atom_B(
+    sfb_op,
+    sfb_tensor,
+    sfb_smem_layout,
+    self.mma_tiler_sfb,
+    tiled_mma_sfb,
+    self.cluster_layout_sfb_vmnk.shape,
+    internal_type=cutlass.Int16,
+)</code></pre>
+        <p class="source-ref"><a href="https://github.com/NVIDIA/cutlass/blob/d01487db82c79df188b78b3f35b8aa67fcd864fe/examples/python/CuTeDSL/cute/blackwell/kernel/blockscaled_gemm/dense_blockscaled_gemm_persistent.py#L548-L580">查看固定版本中的原始行</a></p>
+        <p>SFA 复用 A 方向的 cluster multicast 规则，SFB 使用面向 B/列方向的专用 <code>cluster_shape_to_tma_atom_SFB</code>。两者最终都生成独立 TMA atom 和 tensor view。这里的 <code>internal_type=cutlass.Int16</code> 描述 TMA/SMEM 搬运时的内部表示，不等于把 scale 的逻辑数值类型改成 INT16；逻辑类型仍由 <code>self.sf_dtype</code> 决定。</p>
+
+        <h4>12.7.3 Producer：一个 stage 必须同时等到 A/B/SFA/SFB</h4>
+        <div class="code-label">Official excerpt · blockscaled persistent L1070-L1104</div>
+        <pre data-source-file="blockscaled" data-source-lines="1070-1104"><code>for k_tile in cutlass.range(0, k_tile_cnt, 1, unroll=1):
+    # Conditionally wait for AB buffer empty
+    ab_pipeline.producer_acquire(
+        ab_producer_state, peek_ab_empty_status
+    )
+
+    # TMA load A/B/SFA/SFB
+    cute.copy(
+        tma_atom_a,
+        tAgA_slice[(None, ab_producer_state.count)],
+        tAsA[(None, ab_producer_state.index)],
+        tma_bar_ptr=ab_pipeline.producer_get_barrier(ab_producer_state),
+        mcast_mask=a_full_mcast_mask,
+    )
+    cute.copy(
+        tma_atom_b,
+        tBgB_slice[(None, ab_producer_state.count)],
+        tBsB[(None, ab_producer_state.index)],
+        tma_bar_ptr=ab_pipeline.producer_get_barrier(ab_producer_state),
+        mcast_mask=b_full_mcast_mask,
+    )
+    cute.copy(
+        tma_atom_sfa,
+        tAgSFA_slice[(None, ab_producer_state.count)],
+        tAsSFA[(None, ab_producer_state.index)],
+        tma_bar_ptr=ab_pipeline.producer_get_barrier(ab_producer_state),
+        mcast_mask=sfa_full_mcast_mask,
+    )
+    cute.copy(
+        tma_atom_sfb,
+        tBgSFB_slice[(None, ab_producer_state.count)],
+        tBsSFB[(None, ab_producer_state.index)],
+        tma_bar_ptr=ab_pipeline.producer_get_barrier(ab_producer_state),
+        mcast_mask=sfb_full_mcast_mask,
+    )</code></pre>
+        <p class="source-ref"><a href="https://github.com/NVIDIA/cutlass/blob/d01487db82c79df188b78b3f35b8aa67fcd864fe/examples/python/CuTeDSL/cute/blackwell/kernel/blockscaled_gemm/dense_blockscaled_gemm_persistent.py#L1070-L1104">查看固定版本中的原始行</a></p>
+        <p>四次 <code>cute.copy</code> 使用同一个 stage barrier。该 kernel 在创建 pipeline 时把 <code>A + B + SFA + SFB</code> 的字节数都计入 <code>tx_count</code>，因此消费者不会在“数据到了、scale 还没到”的中间状态开始 MMA。<code>ab_producer_state.index</code> 选择 ring buffer 的物理 stage，<code>count</code> 则选择逻辑上的下一个 K tile。</p>
+
+        <h4>12.7.4 Consumer：scale 从 SMEM 进入 TMEM，并成为 MMA operand</h4>
+        <div class="code-label">Official excerpt · blockscaled persistent L1252-L1289</div>
+        <pre data-source-file="blockscaled" data-source-lines="1252-1289"><code>for k_tile in range(k_tile_cnt):
+    if is_leader_cta:
+        # Conditionally wait for AB buffer full
+        ab_pipeline.consumer_wait(
+            ab_consumer_state, peek_ab_full_status
+        )
+
+        #  Copy SFA/SFB from smem to tmem
+        s2t_stage_coord = (
+            None,
+            None,
+            None,
+            None,
+            ab_consumer_state.index,
+        )
+        tCsSFA_compact_s2t_staged = tCsSFA_compact_s2t[s2t_stage_coord]
+        tCsSFB_compact_s2t_staged = tCsSFB_compact_s2t[s2t_stage_coord]
+        cute.copy(
+            tiled_copy_s2t_sfa,
+            tCsSFA_compact_s2t_staged,
+            tCtSFA_compact_s2t,
+        )
+        cute.copy(
+            tiled_copy_s2t_sfb,
+            tCsSFB_compact_s2t_staged,
+            tCtSFB_compact_s2t,
+        )
+
+        # tCtAcc += tCrA * tCrSFA * tCrB * tCrSFB
+        tiled_mma.set(tcgen05.Field.ACCUMULATE, k_tile != 0)
+        tile_crd = (None, None, None, ab_consumer_state.index)
+        cute.gemm(
+            tiled_mma,
+            tCtAcc,
+            [tCrA[tile_crd], tCtSFA],
+            [tCrB[tile_crd], tCtSFB_mma],
+            tCtAcc,
+        )</code></pre>
+        <p class="source-ref"><a href="https://github.com/NVIDIA/cutlass/blob/d01487db82c79df188b78b3f35b8aa67fcd864fe/examples/python/CuTeDSL/cute/blackwell/kernel/blockscaled_gemm/dense_blockscaled_gemm_persistent.py#L1252-L1289">查看固定版本中的原始行</a></p>
+        <p>MMA warp 先等待当前 A/B stage ready，再用两次 S2T copy 把这个 stage 的 SFA/SFB 从 shared memory 放进 TMEM scale layout。随后 <code>cute.gemm</code> 接收的不是单独 A/B fragment，而是 <code>[A, SFA]</code> 和 <code>[B, SFB]</code> 两个 paired operand。</p>
+        <p><code>ACCUMULATE</code> 按 <code>k_tile</code> 更新，说明每一轮 K tile 都使用与该轮匹配的 scale factor，再累加到 FP32 TMEM accumulator。这正是 §11.7 公式 <code>Σ partial[kb] × scale_A[kb] × scale_B[kb]</code> 的硬件实现；把 SFA/SFB 留到完整 K reduction 之后再乘一次，在这里既不符合代码，也不符合数学语义。</p>
+
+        <h3>12.8 读 Python CuTe DSL 时先分清这些对象</h3>
+        <table>
+          <thead><tr><th>对象</th><th>它实际表示什么</th><th>常见误读</th></tr></thead>
+          <tbody>
+            <tr><td><code>@cute.jit</code></td><td>由 CuTe 编译器处理的 host/JIT 组装路径</td><td>误以为只是普通 Python helper</td></tr>
+            <tr><td><code>@cute.kernel</code></td><td>GPU device kernel 本体</td><td>从第一行顺序阅读，忽略 warp specialization</td></tr>
+            <tr><td><code>cute.Tensor</code></td><td>iterator/pointer 与 layout 的组合 view</td><td>误以为调用时复制了一份 tensor</td></tr>
+            <tr><td>SMEM / RMEM / TMEM</td><td>shared memory、线程寄存器、Blackwell Tensor Memory</td><td>把所有 fragment 都叫“寄存器”</td></tr>
+            <tr><td><code>cute.copy</code></td><td>由 copy atom、source/destination layout 决定的搬运</td><td>误以为等价于同步的 Python copy</td></tr>
+            <tr><td><code>cute.gemm</code></td><td>生成 tcgen05 MMA 的 DSL primitive</td><td>误以为是高层框架的 eager matmul</td></tr>
+            <tr><td>Pipeline state</td><td>stage index、phase、count 与 mbarrier 生命周期</td><td>只看循环下标，漏掉 buffer 所有权转移</td></tr>
+          </tbody>
+        </table>
+        <div class="note">建议先沿“host compile → TMA producer → MMA consumer → epilogue”四条路径分别读，再回头看完整 kernel。不要逐行穿过 3000 多行文件：那会把 layout 构造、persistent scheduler、数值 reference 和 benchmark scaffolding 混成一条难以验证的叙事。</div>
+      </section>
+
+      <section id="triton">
+        <h2>13. Triton GEMM：用 Python 写 tile kernel</h2>
+        <p>Triton 位于“直接调用库”和“手写 CUDA/CuTe kernel”之间：它保留了 tile、program id、mask、accumulator、autotune 这些关键控制点，但把线程级地址计算、LLVM/MLIR lowering 和具体后端代码生成隐藏掉。对教学来说，Triton 很适合把前面讲的 BM/BN/BK、tail mask、<code>tl.dot</code> 和 accumulator 连起来。</p>
+        <div class="note">Triton 不是“更简单的 cuBLAS”。它适合 shape 特殊、需要融合、想快速试 kernel 结构的场景；如果只是标准大 GEMM，成熟库仍然经常更稳、更快。</div>
+
+        <h3>13.1 一个 Triton matmul kernel 对应前文哪几层</h3>
+        <table>
+          <thead><tr><th>本文概念</th><th>Triton 写法</th><th>CUDA / CUTLASS 类比</th></tr></thead>
+          <tbody>
+            <tr><td>CTA 负责一个 C tile</td><td><code>tl.program_id(0)</code> 映射到 <code>(pid_m, pid_n)</code></td><td><code>blockIdx</code> / thread block tile</td></tr>
+            <tr><td>BM/BN/BK</td><td><code>BLOCK_M</code>、<code>BLOCK_N</code>、<code>BLOCK_K</code></td><td><code>TileShape&lt;BM, BN, BK&gt;</code></td></tr>
+            <tr><td>global load + tail</td><td><code>tl.load(..., mask=...)</code></td><td>边界判断、predicated load</td></tr>
+            <tr><td>MMA / Tensor Core</td><td><code>tl.dot(a, b)</code></td><td><code>mma.sync</code> / WGMMA / collective mainloop</td></tr>
+            <tr><td>accumulator</td><td><code>tl.zeros((BM, BN), tl.float32)</code></td><td>register accumulator fragment</td></tr>
+            <tr><td>调参</td><td><code>BLOCK_*</code>、<code>num_warps</code>、<code>num_stages</code>、autotune configs</td><td>tile shape、warp 数、pipeline stage、heuristic</td></tr>
+          </tbody>
+        </table>
+
+        <h3>13.2 教学版 Triton GEMM</h3>
+        <p>下面这段代码保留了 Triton GEMM 的核心结构：一个 program 负责一个 <code>BLOCK_M x BLOCK_N</code> 的 C tile，沿 K 维分块循环，每轮加载 A/B 子块，用 <code>tl.dot</code> 累加，最后写回 C。真实项目还会加 grouped ordering、autotune、dtype 选择、epilogue fusion 和 benchmark。</p>
+        <details class="code-disclosure">
+          <summary>查看完整 Triton GEMM 教学 kernel</summary>
+          <div class="code-disclosure-body">
+        <div class="code-label">Teaching kernel · Triton</div>
+        <pre><code>import torch
+import triton
+import triton.language as tl
+
+
+@triton.jit
+def matmul_kernel(
+    a_ptr, b_ptr, c_ptr,
+    M, N, K,
+    stride_am, stride_ak,
+    stride_bk, stride_bn,
+    stride_cm, stride_cn,
+    BLOCK_M: tl.constexpr, BLOCK_N: tl.constexpr, BLOCK_K: tl.constexpr,
+):
+    pid = tl.program_id(axis=0)
+    num_pid_n = tl.cdiv(N, BLOCK_N)
+    pid_m = pid // num_pid_n
+    pid_n = pid % num_pid_n
+
+    offs_m = pid_m * BLOCK_M + tl.arange(0, BLOCK_M)
+    offs_n = pid_n * BLOCK_N + tl.arange(0, BLOCK_N)
+    offs_k = tl.arange(0, BLOCK_K)
+
+    a_ptrs = a_ptr + offs_m[:, None] * stride_am + offs_k[None, :] * stride_ak
+    b_ptrs = b_ptr + offs_k[:, None] * stride_bk + offs_n[None, :] * stride_bn
+    acc = tl.zeros((BLOCK_M, BLOCK_N), dtype=tl.float32)
+
+    for k_block in range(0, tl.cdiv(K, BLOCK_K)):
+        a = tl.load(
+            a_ptrs,
+            mask=(offs_m[:, None] &lt; M) &amp;
+                 (offs_k[None, :] &lt; K - k_block * BLOCK_K),
+            other=0.0,
+        )
+        b = tl.load(
+            b_ptrs,
+            mask=(offs_k[:, None] &lt; K - k_block * BLOCK_K) &amp;
+                 (offs_n[None, :] &lt; N),
+            other=0.0,
+        )
+        acc += tl.dot(a, b)
+        a_ptrs += BLOCK_K * stride_ak
+        b_ptrs += BLOCK_K * stride_bk
+
+    c_ptrs = c_ptr + offs_m[:, None] * stride_cm + offs_n[None, :] * stride_cn
+    tl.store(c_ptrs, acc, mask=(offs_m[:, None] &lt; M) &amp; (offs_n[None, :] &lt; N))
+
+
+def matmul(a, b):
+    assert a.is_cuda and b.is_cuda
+    assert a.ndim == 2 and b.ndim == 2
+    assert a.dtype == b.dtype
+    assert a.dtype in (torch.float16, torch.bfloat16)
+    M, K = a.shape
+    K2, N = b.shape
+    assert K == K2
+    c = torch.empty((M, N), device=a.device, dtype=a.dtype)
+
+    grid = (triton.cdiv(M, 128) * triton.cdiv(N, 128),)
+    matmul_kernel[grid](
+        a, b, c, M, N, K,
+        a.stride(0), a.stride(1),
+        b.stride(0), b.stride(1),
+        c.stride(0), c.stride(1),
+        BLOCK_M=128, BLOCK_N=128, BLOCK_K=64,
+        num_warps=4, num_stages=4,
+    )
+    return c</code></pre>
+          </div>
+        </details>
+        <p><code>M/N/K</code> 和 stride 作为运行时参数传入，避免每个 shape 都生成一份专门化 kernel；<code>BLOCK_M/N/K</code>、<code>num_warps</code>、<code>num_stages</code> 才是编译期 meta-parameter。<code>tl.store</code> 会按 <code>c_ptr</code> 的元素类型把 FP32 accumulator 转成 FP16 或 BF16。</p>
+
+        <div class="two-col">
+          <div class="card">
+            <div class="mini-title">为什么要保留 mask</div>
+            <p>真实 shape 往往不能整除 BM/BN/BK。Triton 的 <code>tl.load</code> / <code>tl.store</code> mask 把 tail 处理写进向量化表达式里，避免为边界 tile 单独写一个 kernel。</p>
+          </div>
+          <div class="card">
+            <div class="mini-title">为什么 accumulator 用 FP32</div>
+            <p>BF16/FP16 输入通常仍以 FP32 累加，然后在 epilogue cast 到目标 dtype。低精度 GEMM 的数值质量很大程度取决于 accumulator dtype 和 epilogue 的转换策略。</p>
+          </div>
+        </div>
+
+        <h3>13.3 从 program_id 到 C tile</h3>
+        <div class="diagram">
+          <div class="flow">
+            <div><strong>program_id</strong><br>一维 grid 编号</div>
+            <div><strong>pid_m / pid_n</strong><br>映射到 C 的 tile 坐标</div>
+            <div><strong>offs_m / offs_n</strong><br>生成 M/N 向量索引</div>
+            <div><strong>K loop</strong><br>每轮推进 BLOCK_K</div>
+            <div><strong>tl.dot</strong><br>累加到 C tile</div>
+          </div>
+        </div>
+        <p>上面的 grid 是一维的：<code>pid</code> 先除以 N 方向 tile 数得到 <code>pid_m</code>，再取模得到 <code>pid_n</code>。这和 CUDA 里用二维 <code>blockIdx.y/blockIdx.x</code> 没有本质区别，只是 Triton 教程常用一维 program id 来方便做 grouped ordering。</p>
+
+        <h3>13.4 Autotune 调什么</h3>
+        <table>
+          <thead><tr><th>参数</th><th>影响</th><th>profile 上常见信号</th></tr></thead>
+          <tbody>
+            <tr><td><code>BLOCK_M / BLOCK_N</code></td><td>C tile 面积、A/B 复用、accumulator 大小</td><td>Tensor Core 利用率低、CTA 数不足、register pressure 高</td></tr>
+            <tr><td><code>BLOCK_K</code></td><td>每轮 K 维深度、load 粒度、dot 输入块大小</td><td>HBM 事务过碎、shared/register 压力变化</td></tr>
+            <tr><td><code>num_warps</code></td><td>一个 program 内的 warp 资源</td><td>occupancy、stall、每 tile 并行度</td></tr>
+            <tr><td><code>num_stages</code></td><td>软件 pipeline 深度</td><td>memory dependency stall、shared memory 用量、occupancy</td></tr>
+          </tbody>
+        </table>
+        <p>Triton 官方 matmul 教程会给出多组 <code>triton.Config</code>，CUDA 和 HIP 后端的推荐候选也不同。经验上，不要把 NVIDIA 上的 config 原样搬到 AMD；同一个 <code>BLOCK_M/N/K</code>，寄存器、LDS、wavefront、MFMA 路径和编译器 lowering 都可能让最优点变化。</p>
+
+        <h3>13.5 Triton 和 CUTLASS / 手写 CUDA 的取舍</h3>
+        <table>
+          <thead><tr><th>路线</th><th>优势</th><th>代价</th><th>适合</th></tr></thead>
+          <tbody>
+            <tr><td>Triton</td><td>迭代快，容易融合，Python 侧接入方便</td><td>极限控制弱于 CUDA/CuTe，性能依赖编译器和后端成熟度</td><td>shape 专用 kernel、融合算子、研究和线上快速试错</td></tr>
+            <tr><td>CUTLASS / CuTe</td><td>对 NVIDIA 新架构特性覆盖深，mainloop/epilogue 可组合</td><td>C++ 模板复杂，学习成本高</td><td>生产级 NVIDIA GEMM、FP8、TMA/WGMMA、复杂 epilogue</td></tr>
+            <tr><td>手写 CUDA/HIP</td><td>控制最细，可以做非常规调度</td><td>维护成本最高，跨架构成本高</td><td>库和 DSL 覆盖不了的极特殊 kernel</td></tr>
+          </tbody>
+        </table>
+      </section>
+
+      <section id="hipblas">
+        <h2>14. hipBLAS / hipBLASLt：AMD ROCm 里的 GEMM 库路线</h2>
+        <p>在 ROCm 生态里，GEMM 不只有一种入口。<code>hipBLAS</code> 更像 BLAS API 的可移植门面：应用调用 hipBLAS，下面可以接 AMD 的 <code>rocBLAS</code>，也可以在 CUDA 平台接 <code>cuBLAS</code>。<code>hipBLASLt</code> 则是更灵活的 matmul API，重点放在 layout、algorithm、heuristic、workspace、tuning 和 epilogue 上。</p>
+        <div class="note"><strong>术语边界：</strong>前文的 Tensor Core、warp、shared memory、<code>ldmatrix</code>、<code>cp.async</code> 主要是 NVIDIA 语境；AMD 常见对应词是 Matrix Core / MFMA、wave、LDS 和 <code>ds_read</code>/<code>ds_write</code>。tile、复用、pipeline、bank conflict 这些设计原则可以迁移，指令形状、lane mapping 和 layout 不能一一照抄。</div>
+
+        <div class="diagram">
+          <div class="diagram-title">ROCm GEMM 的三条并列路径，不是一条串行调用链</div>
+          <div class="api-stack">
+            <div class="api-root">Framework / Application<br><span>PyTorch · vLLM · 自研 runtime</span></div>
+            <div class="api-branch-label">按可移植性、融合需求和目标 shape 选择入口</div>
+            <div class="api-paths">
+              <div class="api-path">
+                <div class="api-node"><strong>hipBLAS</strong>标准 BLAS 兼容门面</div>
+                <div class="api-arrow">↓</div>
+                <div class="api-node"><strong>rocBLAS / cuBLAS</strong>AMD / NVIDIA 平台后端</div>
+              </div>
+              <div class="api-path">
+                <div class="api-node"><strong>hipBLASLt</strong>descriptor · heuristic · epilogue</div>
+                <div class="api-arrow">↓</div>
+                <div class="api-node"><strong>Optimized algorithm pool</strong>按 shape、dtype、workspace 选择 kernel</div>
+              </div>
+              <div class="api-path">
+                <div class="api-node"><strong>Triton / CK / AITER</strong>DSL、组件库或 AI kernel 集合</div>
+                <div class="api-arrow">↓</div>
+                <div class="api-node"><strong>Custom GPU kernels</strong>为融合和热点 shape 特化</div>
+              </div>
+            </div>
+          </div>
+        </div>
+        <p><code>hipBLASLt</code> 不是 <code>rocBLAS</code> 调用链的下一层，Triton/CK/AITER 也不是 hipBLASLt 的后端。它们是应用可以分别选择、并在同一框架中并存的实现路线。</p>
+
+        <h3>14.1 先把几个名字分清</h3>
+        <table>
+          <thead><tr><th>名字</th><th>它是什么</th><th>更接近的 NVIDIA 概念</th><th>读者该怎么用</th></tr></thead>
+          <tbody>
+            <tr><td><code>rocBLAS</code></td><td>ROCm 的底层 BLAS 实现库</td><td><code>cuBLAS</code></td><td>标准 GEMM baseline，通常被上层框架间接调用</td></tr>
+            <tr><td><code>hipBLAS</code></td><td>BLAS marshaling / portability API，可转发到 rocBLAS 或 cuBLAS</td><td>跨平台 BLAS 门面</td><td>想写 HIP/CUDA 双后端基础 GEMM 时使用</td></tr>
+            <tr><td><code>hipBLASLt</code></td><td>更灵活的 GEMM API，支持 descriptor、algorithm、heuristic、workspace、tuning</td><td><code>cuBLASLt</code></td><td>需要 layout/epilogue/tuning 时优先看</td></tr>
+            <tr><td><code>Composable Kernel</code></td><td>ROCm 的 C++ kernel/template 组件库</td><td>部分角色接近 CUTLASS</td><td>需要构造或理解 AMD 定制 kernel 时看</td></tr>
+            <tr><td><code>AITER</code></td><td>面向 AI workload 的 AMD 优化算子与 kernel 集合</td><td>更接近领域 kernel library</td><td>框架已有接入，或热点 shape/融合已被覆盖时对照测试</td></tr>
+          </tbody>
+        </table>
+
+        <h3>14.2 hipBLAS：标准 GEMM baseline</h3>
+        <p>hipBLAS 的优势是接口熟悉、迁移成本低。注意 BLAS API 的传统约定偏 column-major；如果你的张量是 row-major，常见处理方式是交换 A/B、调整转置标志，或在上层 layout 上显式处理 stride。</p>
+        <div class="code-label">Concept sketch · hipBLAS SGEMM</div>
+        <pre><code>hipblasHandle_t handle;
+hipblasCreate(&amp;handle);
+
+const float alpha = 1.0f;
+const float beta = 0.0f;
+
+// BLAS uses column-major convention. For row-major C[M, N] = A[M, K] * B[K, N],
+// many examples call GEMM as column-major C^T[N, M] = B^T[N, K] * A^T[K, M].
+hipblasSgemm(
+    handle,
+    HIPBLAS_OP_N, HIPBLAS_OP_N,
+    N, M, K,
+    &amp;alpha,
+    B, N,
+    A, K,
+    &amp;beta,
+    C, N);
+
+hipblasDestroy(handle);</code></pre>
+        <p>这段代码适合作 baseline，不适合解释高性能 GEMM 的全部细节。真实性能来自库内部选到了什么 kernel、对应什么 dtype、layout、stride、workspace 和架构，而不是来自这几行 API 本身。</p>
+
+        <h3>14.3 hipBLASLt：更像生产 matmul 的入口</h3>
+        <p>LLM 推理里的 GEMM 往往不是裸乘法：可能有 bias、activation、scale、输出 dtype 转换，也可能要为固定 shape 做离线调优。hipBLASLt 的心智模型就是把一次 matmul 拆成 descriptor、matrix layout、preference、heuristic result 和实际 launch。</p>
+        <div class="code-label">Concept sketch · hipBLASLt API flow</div>
+        <pre><code>create hipblasLt handle
+
+create matmul descriptor
+  - compute type
+  - transpose flags
+  - epilogue mode
+  - bias / auxiliary pointer if needed
+
+create matrix layouts for A, B, C, D
+  - dtype
+  - rows / cols
+  - leading dimension
+  - batch stride if batched
+
+create preference
+  - max workspace bytes
+  - algorithm search constraints
+
+query heuristic algorithms
+allocate workspace
+run hipblasLtMatmul(...)
+destroy descriptors</code></pre>
+
+        <div class="two-col">
+          <div class="card">
+            <div class="mini-title">hipBLASLt 比 hipBLAS 多了什么</div>
+            <p>更多 layout 描述、algorithm 选择、workspace 控制、logging/heuristic/tuning 工具，以及更接近生产推理的 epilogue 配置。</p>
+          </div>
+          <div class="card">
+            <div class="mini-title">它仍然不是 CUTLASS</div>
+            <p>hipBLASLt 是库 API，重点是选择和调用已有算法；CUTLASS/CK 更像构造 kernel 的模板工具。两者解决的问题层级不同。</p>
+          </div>
+        </div>
+
+        <h3>14.4 和 CUDA / Triton / CUTLASS 路线怎么比较</h3>
+        <table>
+          <thead><tr><th>路线</th><th>抽象层</th><th>什么时候优先用</th><th>主要限制</th></tr></thead>
+          <tbody>
+            <tr><td>cuBLAS / rocBLAS / hipBLAS</td><td>标准 BLAS 调用</td><td>快速建立 baseline，标准 GEMM</td><td>融合和 layout 控制有限</td></tr>
+            <tr><td>cuBLASLt / hipBLASLt</td><td>descriptor + heuristic + algorithm</td><td>需要 epilogue、workspace、算法选择和 shape tuning</td><td>仍受库已实现 kernel 覆盖范围约束</td></tr>
+            <tr><td>CUTLASS / CK</td><td>C++ 模板 / kernel 组件</td><td>要构造生产 kernel，控制 mainloop/epilogue/layout</td><td>代码复杂，编译和调参成本高</td></tr>
+            <tr><td>Triton</td><td>Python kernel DSL</td><td>快速做定制融合和 shape 专用 kernel</td><td>极限性能和新硬件特性依赖后端成熟度</td></tr>
+            <tr><td>手写 CUDA/HIP</td><td>最低层 kernel</td><td>需要完全自定义调度或验证硬件机制</td><td>维护和跨架构迁移成本最高</td></tr>
+          </tbody>
+        </table>
+
+        <h3>14.5 在 LLM 推理里怎么选</h3>
+        <table>
+          <thead><tr><th>需求</th><th>建议路线</th><th>理由</th></tr></thead>
+          <tbody>
+            <tr><td>先确认 AMD/NVIDIA 上 GEMM 是否正常</td><td>hipBLAS / rocBLAS / cuBLAS</td><td>最小变量，方便排查 dtype、layout、stride 问题</td></tr>
+            <tr><td>标准大 GEMM 要稳定性能</td><td>hipBLASLt / cuBLASLt</td><td>库的 heuristic 和 tuned algorithms 往往先给出很强 baseline</td></tr>
+            <tr><td>小 M、MoE、decode shape、特殊 batch</td><td>hipBLASLt tuning + Triton / CK 对照</td><td>标准大 GEMM 的最优策略不一定适合 serving shape</td></tr>
+            <tr><td>需要融合 scale、bias、activation、requantize</td><td>hipBLASLt epilogue / Triton / CK / CUTLASS</td><td>瓶颈可能从 mainloop 转移到 epilogue，必须把融合路径纳入 benchmark</td></tr>
+            <tr><td>跨后端框架适配</td><td>先用 hipBLAS 建公共路径，再为热点 shape 下沉</td><td>baseline 保持可移植，热点 kernel 再按架构特化</td></tr>
+          </tbody>
+        </table>
+        <div class="blue">ROCm 上做 GEMM 调优时，最实用的工作流不是“选一个库后永远不换”，而是先用 hipBLAS/rocBLAS 建正确性和 baseline，再用 hipBLASLt、Triton、CK 或 AITER 对热点 shape 做交叉 benchmark。</div>
+
+        <h3>14.6 ROCm 上怎么 profile</h3>
+        <p>与 §10 的 CUDA 工作流类似，ROCm 也应先分清“端到端时间线问题”和“单 kernel 硬件瓶颈”。<code>rocprofv3</code> 适合采集 HIP API、kernel dispatch、memory copy 和指定硬件 counter；<code>rocprof-compute</code> 在这些数据之上提供 Speed-of-Light、memory hierarchy、roofline 和结果对比。</p>
+        <div class="code-label">Production profiling command</div>
+        <pre><code># 先看 HIP runtime、kernel dispatch 和 memory copy 时间线
+rocprofv3 --runtime-trace -- ./your_benchmark
+
+# 再采集单 kernel 分析；工具会多次运行 workload 收集 counter
+rocprof-compute profile \
+  --name gemm_profile \
+  --no-roof \
+  -- ./your_benchmark
+
+# 分析采集结果；实际 SoC 子目录由工具生成
+rocprof-compute analyze -p workloads/gemm_profile/&lt;soc&gt;/</code></pre>
+        <table>
+          <thead><tr><th>CUDA 侧问题</th><th>ROCm 对应观察</th><th>GEMM 调参关联</th></tr></thead>
+          <tbody>
+            <tr><td>Tensor Core 是否饱和</td><td>MFMA / Matrix Core 指令与 compute throughput</td><td>检查 dtype 路径、tile、wave 分工和 MFMA 指令形状</td></tr>
+            <tr><td>Shared bank conflict</td><td>LDS access / bank conflict 与 <code>ds_read</code> 模式</td><td>检查 LDS padding、XOR preshuffle、wave lane mapping</td></tr>
+            <tr><td>HBM/L2/L1 压力</td><td>memory hierarchy throughput 与 roofline</td><td>检查 A/B 复用、global load 合并、epilogue traffic</td></tr>
+            <tr><td>Occupancy / spill</td><td>wave occupancy、VGPR/SGPR/LDS 用量</td><td>减小 tile、stage 或临时 fragment，检查 scratch/spill</td></tr>
+          </tbody>
+        </table>
+        <div class="warn">ROCm counter 名称和可同时采集的组合取决于 <code>gfx</code> 架构与 ROCm 版本。先运行 <code>rocprofv3-avail list</code> / <code>rocprof-compute profile --list-available-metrics</code>，再为目标 MI 系列选择指标，不要把另一代 GPU 的 counter 名称写死到脚本里。</div>
+      </section>
+
+      <section id="checklist">
+        <h2>15. 实战 Checklist</h2>
+        <ul>
+          <li>先确认 shape：M/N/K 是否足够大，是否存在小 M 或 tail block。</li>
+          <li>先用 cuBLAS / cuBLASLt / CUTLASS / Triton / hipBLAS / hipBLASLt 建 baseline。</li>
+          <li>BF16 先检查 Tensor Core / MFMA matrix-core path 是否生效，accumulator 是否符合精度预算。</li>
+          <li>调 tile size 时同时看 shared memory、register pressure 和 occupancy。</li>
+          <li>FP8 先定 scale 粒度，再定 kernel layout；不要把 scale 当成事后补丁。</li>
+          <li>CUDA 先用 <code>nsys</code> 判断是不是 kernel 本身慢，再用 <code>ncu</code> 看单 kernel；ROCm 对应先用 <code>rocprofv3</code>，再用 <code>rocprof-compute</code>。</li>
+          <li>profile 时把 mainloop 和 epilogue 分开看，很多 FP8 kernel 瓶颈会转移到 epilogue。</li>
+        </ul>
+        <div class="note">工程建议：自己写 kernel 前，先把成熟库的性能边界摸清楚。只有在 shape 特殊、融合需求强、或框架 overhead 明确时，手写 GEMM 才更划算。</div>
+      </section>
+
+      <section id="pitfalls">
+        <h2>16. 常见误区</h2>
+        <table>
+          <thead><tr><th>误区</th><th>为什么不对</th><th>更好的判断</th></tr></thead>
+          <tbody>
+            <tr><td>BM/BN/BK 有固定最佳值</td><td>tile 受 shape、dtype、SM 资源、epilogue、架构共同约束</td><td>把经验值当候选，用 profile 选</td></tr>
+            <tr><td>occupancy 越高越好</td><td>高 occupancy 可能来自每个线程工作太少，Tensor Core 仍然吃不满</td><td>同时看 Tensor Core 利用率、stall reason、HBM 带宽</td></tr>
+            <tr><td>shared memory 一定更快</td><td>shared 也有 bank conflict、同步、容量和 occupancy 成本</td><td>确认 shared layout 服务于后续 warp/MMA 读取</td></tr>
+            <tr><td>FP8 只是把 dtype 从 BF16 改成 FP8</td><td>FP8 的 scale、amax、requantize、clipping 会改变 mainloop 和 epilogue</td><td>先定 scale 粒度，再定 layout 和 kernel</td></tr>
+            <tr><td>看平均 TFLOP/s 就够</td><td>LLM 推理有小 M、tail、MoE、decode/prefill 混合，平均数掩盖瓶颈</td><td>按 shape bucket 分开 benchmark</td></tr>
+            <tr><td>CuTe/CUTLASS 能自动解决所有问题</td><td>DSL 降低表达成本，但 tile、layout、schedule、epilogue 仍要选择</td><td>把 DSL 当调参框架，不是黑盒</td></tr>
+            <tr><td>Triton 一定比库快</td><td>Triton 迭代快，但标准大 GEMM 上库 kernel 和 heuristic 可能更成熟</td><td>对同一 shape 同时 benchmark Triton、BLASLt 和框架内置 kernel</td></tr>
+            <tr><td>hipBLASLt 就是 AMD 版 CUTLASS</td><td>hipBLASLt 是可调库 API，CUTLASS/CK 是更接近 kernel 构造的模板/组件库</td><td>按抽象层选择工具：调用库、调算法、还是写 kernel</td></tr>
+          </tbody>
+        </table>
+      </section>
+
+      <section id="refs">
+        <h2>17. 参考资料</h2>
+        <p>继续深入时，优先看官方文档和官方示例，因为 CUDA/CUTLASS 的接口和硬件细节会随版本更新。</p>
+        <ul>
+          <li><a href="https://docs.nvidia.com/cuda/cuda-programming-guide/">NVIDIA CUDA C++ Programming Guide</a>：memory coalescing、shared memory、async copy、alignment。</li>
+          <li><a href="https://docs.nvidia.com/nsight-systems/UserGuide/index.html">NVIDIA Nsight Systems User Guide</a>：端到端 CUDA timeline、CPU/GPU overlap、kernel launch、memcpy、NCCL。</li>
+          <li><a href="https://docs.nvidia.com/nsight-compute/ProfilingGuide/index.html">NVIDIA Nsight Compute Profiling Guide</a>：单 kernel 的 Tensor Core、memory workload、occupancy、warp stall、shared bank conflict。</li>
+          <li><a href="https://docs.nvidia.com/cutlass/latest/">NVIDIA CUTLASS 文档</a>：CUTLASS GEMM、CuTe layout、collective mainloop/epilogue 与 CuTe DSL。</li>
+          <li>CUTLASS Hopper FP8 示例：<a href="https://github.com/NVIDIA/cutlass/tree/main/examples/54_hopper_fp8_warp_specialized_gemm"><code>examples/54_hopper_fp8_warp_specialized_gemm</code></a>、<a href="https://github.com/NVIDIA/cutlass/tree/main/examples/67_hopper_fp8_warp_specialized_gemm_with_blockwise_scaling"><code>examples/67_hopper_fp8_warp_specialized_gemm_with_blockwise_scaling</code></a>。</li>
+          <li>Python CuTe DSL 示例：<a href="https://github.com/NVIDIA/cutlass/blob/main/examples/python/CuTeDSL/cute/blackwell/kernel/dense_gemm/dense_gemm.py"><code>dense_gemm.py</code></a>、<a href="https://github.com/NVIDIA/cutlass/blob/main/examples/python/CuTeDSL/cute/blackwell/kernel/blockscaled_gemm/dense_blockscaled_gemm_persistent.py"><code>dense_blockscaled_gemm_persistent.py</code></a>；另见 <a href="https://docs.nvidia.com/cutlass/latest/media/docs/operators/tutorials/006_block_scaled_gemm.html">CUTLASS block-scaled GEMM 教程</a>。</li>
+          <li><a href="https://www.aleksagordic.com/blog/matmul">Inside NVIDIA GPUs: Anatomy of high performance matmul kernels</a>：一篇很适合作进一步阅读的 matmul 长文，覆盖 GPU 架构、PTX/SASS、warp tiling、Hopper TMA 和异步 Tensor Core pipeline。</li>
+          <li><a href="https://triton-lang.org/main/getting-started/tutorials/03-matrix-multiplication.html">Triton official matrix multiplication tutorial</a>：Triton matmul、autotune、CUDA/HIP config 示例。</li>
+          <li><a href="https://rocm.docs.amd.com/projects/hipBLAS/en/latest/">AMD hipBLAS documentation</a>：hipBLAS 作为 BLAS marshaling library 的定位和 API。</li>
+          <li><a href="https://rocm.docs.amd.com/projects/hipBLASLt/en/latest/">AMD hipBLASLt documentation</a>：GEMM、heuristic、tuning、workspace、Stream-K、datatype 和 samples。</li>
+          <li><a href="https://rocm.docs.amd.com/projects/rocBLAS/en/latest/">AMD rocBLAS documentation</a>：ROCm 底层 BLAS 库。</li>
+          <li><a href="https://rocm.docs.amd.com/projects/composable_kernel/en/latest/">Composable Kernel user guide</a>：ROCm 的 kernel 组件和 template 路线。</li>
+          <li><a href="https://rocm.docs.amd.com/projects/rocprofiler-sdk/en/latest/how-to/using-rocprofv3.html">ROCprofiler-SDK：Using rocprofv3</a> 与 <a href="https://rocm.docs.amd.com/projects/rocprofiler-compute/en/latest/">ROCm Compute Profiler</a>：ROCm 时间线、counter、Speed-of-Light 和 roofline 分析。</li>
+          <li><a href="https://rocm.docs.amd.com/projects/composable_kernel/en/develop/conceptual/ck_tile/hardware/lds_bank_conflicts.html">Composable Kernel：AMD GPU LDS and Bank Conflicts</a>：LDS bank、wave 分相访问、padding 与 XOR preshuffle。</li>
+          <li><a href="https://github.com/ROCm/aiter">ROCm AITER</a>：面向 AI workload 的高性能算子与 kernel 集合。</li>
+        </ul>
+      </section>
+
+      <footer>最后更新：2026 年 7 月。教学示例用于解释机制；生产实现请以目标 GPU、工具链版本和官方文档为准。</footer>
+    </main>
+  </div>
+</body>
+</html>
