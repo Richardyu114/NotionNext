@@ -107,10 +107,33 @@ describe('generateRss', () => {
     )
     expect(addItemMock).toHaveBeenCalledWith(
       expect.objectContaining({
+        link: 'https://example.com/hello',
         content: '<div>rss-content</div>'
       })
     )
     expect(fs.writeFileSync).toHaveBeenCalledTimes(3)
+  })
+
+  it('keeps an absolute Notion slug and uses the card summary without loading blocks', async () => {
+    const slug = 'https://www.example.com/interactive/article.htm'
+    await generateRss({
+      NOTION_CONFIG: {},
+      siteInfo: { title: 'site', link: 'https://example.com/' },
+      latestPosts: [
+        {
+          id: 'notion-card',
+          slug,
+          title: 'Article',
+          summary: 'Card summary',
+          publishDay: '2026-12-30'
+        }
+      ]
+    })
+
+    expect(getPostBlocks).not.toHaveBeenCalled()
+    expect(addItemMock).toHaveBeenCalledWith(
+      expect.objectContaining({ link: slug, content: 'Card summary' })
+    )
   })
 
   it('generates RSS only for the default locale during multi-locale builds', () => {
