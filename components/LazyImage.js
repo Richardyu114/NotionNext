@@ -71,11 +71,13 @@ export default function LazyImage({
   const handleImageError = useCallback(() => {
     if (imageRef.current) {
       // 优先回退 fallbackSrc，再尝试 placeholderSrc，最后 defaultPlaceholderSrc
-      if (imageRef.current.src !== fallbackSrc && fallbackSrc) {
+      // .src 会展开为绝对地址，比较原始属性才能避免相对路径加载失败后反复重试。
+      const current = imageRef.current.getAttribute('src')
+      if (fallbackSrc && current !== fallbackSrc) {
         imageRef.current.src = fallbackSrc
-      } else if (imageRef.current.src !== placeholderSrc && placeholderSrc) {
+      } else if (placeholderSrc && current !== placeholderSrc) {
         imageRef.current.src = placeholderSrc
-      } else {
+      } else if (current !== defaultPlaceholderSrc) {
         imageRef.current.src = defaultPlaceholderSrc
       }
       setImageLoaded(true)

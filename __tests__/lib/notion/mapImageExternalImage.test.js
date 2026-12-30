@@ -100,6 +100,20 @@ describe('mapImgUrl 外链图片', () => {
   describe('外链压缩参数（回归：代理前需先做源站压缩）', () => {
     const unsplashUrl = 'https://images.unsplash.com/photo-1234567890'
 
+    it('Unsplash 文章封面直连并保留裁剪参数和尺寸', () => {
+      const cover = `${unsplashUrl}?crop=entropy`
+      const page = {
+        type: 'page',
+        id: 'post-1',
+        format: { page_cover: cover }
+      }
+      const image = new URL(mapImgUrl(cover, page))
+      expect(image.origin + image.pathname).toBe(unsplashUrl)
+      expect(image.searchParams.get('crop')).toBe('entropy')
+      expect(image.searchParams.get('width')).toBe(String(siteConfig('IMAGE_COMPRESS_WIDTH')))
+      expect(image.searchParams.get('fm')).toBe('webp')
+    })
+
     it('Unsplash 外链 + block_width 走中转后仍保留 width/q/fmt 参数', () => {
       const block = {
         type: 'image',

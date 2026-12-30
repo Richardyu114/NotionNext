@@ -12,6 +12,10 @@ import SmartLink from '@/components/SmartLink'
 const PostItemCard = ({ post, className }) => {
   const { siteInfo } = useGlobal()
   const cover = post?.pageCoverThumbnail || siteInfo?.pageCover
+  // 直连失败时，使用本站 Next.js 图片缓存。只为公开的 Unsplash 封面启用。
+  const fallback = cover?.startsWith('https://images.unsplash.com/')
+    ? `/_next/image?url=${encodeURIComponent(cover)}&w=1080&q=75`
+    : undefined
   return (
     <div key={post?.id} className={className}>
       <div className='space-y-3 relative justify-center items-center text-gray-500'>
@@ -19,6 +23,7 @@ const PostItemCard = ({ post, className }) => {
           <LazyImage
             alt={post?.title}
             src={cover}
+            fallbackSrc={fallback}
             style={cover ? {} : { height: '0px' }}
             className='h-full max-h-[70vh] object-cover select-none pointer-events-none'
           />

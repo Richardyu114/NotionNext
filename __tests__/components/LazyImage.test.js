@@ -1,4 +1,4 @@
-import { render, screen, waitFor } from '@testing-library/react'
+import { fireEvent, render, screen, waitFor } from '@testing-library/react'
 import LazyImage from '@/components/LazyImage'
 
 // Mock IntersectionObserver
@@ -123,6 +123,17 @@ describe('LazyImage Component', () => {
     
     // Component should still be in the document
     expect(image).toBeInTheDocument()
+  })
+
+  it('tries a relative fallback only once if it also fails', () => {
+    const fallback = '/_next/image?url=cover&w=1080&q=75'
+    render(<LazyImage {...defaultProps} fallbackSrc={fallback} />)
+    const image = screen.getByAltText('Test image')
+    const placeholder = image.getAttribute('src')
+    fireEvent.error(image)
+    expect(image).toHaveAttribute('src', fallback)
+    fireEvent.error(image)
+    expect(image.getAttribute('src')).toBe(placeholder)
   })
 
   it('applies correct decoding attribute', () => {
