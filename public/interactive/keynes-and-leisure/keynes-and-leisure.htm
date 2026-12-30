@@ -1,0 +1,703 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#faf8f3">
+  <meta name="description" content="1930 年，凯恩斯把目光投向一百年后。他用复利解释人类如何积累财富，又借一个裁缝的故事，讲人如何在等待中错过一生。">
+  <link rel="canonical" href="https://www.densecollections.top/interactive/keynes-and-leisure/keynes-and-leisure.htm">
+  <title>天堂里唱歌的人｜读凯恩斯《我们孙辈的经济可能性》</title>
+  <style>
+@font-face{font-family:"Fraunces";font-style:normal;font-weight:300 700;font-display:swap;unicode-range:U+0000-00FF,U+0131,U+0152-0153,U+02C6,U+02DA,U+02DC,U+2013,U+2122,U+2212;src:url(./assets/fraunces.woff2) format("woff2")}
+@font-face{font-family:"Newsreader";font-style:normal;font-weight:300 700;font-display:swap;unicode-range:U+0000-00FF,U+0131,U+0152-0153,U+02C6,U+02DA,U+02DC,U+2013,U+2122,U+2212;src:url(./assets/newsreader.woff2) format("woff2")}
+@font-face{font-family:"IBM Plex Mono";font-style:normal;font-weight:400;font-display:swap;unicode-range:U+0000-00FF,U+0131,U+0152-0153,U+02C6,U+02DA,U+02DC,U+2013,U+2122,U+2212;src:url(./assets/ibm-plex-mono-400.woff2) format("woff2")}
+@font-face{font-family:"Noto Serif SC";font-style:normal;font-weight:400 700;font-display:swap;src:url(./assets/serif.woff2) format("woff2")}
+:root {
+  --paper: #faf8f3;
+  --wash: #f2eee6;
+  --ink: #2d2b27;
+  --muted: #6b645a;
+  --line: #ded8cd;
+  --accent: #a95136;
+  --green: #486357;
+  --disp: "Fraunces","Noto Serif SC","Source Serif Pro",Georgia,serif;
+  --body: "Newsreader","Noto Serif SC","Songti SC","Source Serif Pro",Georgia,serif;
+  --mono: "IBM Plex Mono","Noto Serif SC",ui-monospace,Menlo,monospace;
+}
+* { box-sizing: border-box }
+html { scroll-padding-top: 5rem; scroll-behavior: smooth; -webkit-text-size-adjust: 100% }
+body { margin: 0; background: var(--paper); color: var(--ink); font: 21px/1.78 var(--body); -webkit-font-smoothing: antialiased; text-rendering: optimizeLegibility }
+::selection { background: #ebd8c7; color: var(--ink) }
+a { color: var(--accent); text-underline-offset: .22em; text-decoration-thickness: 1px }
+a:hover { text-decoration: underline }
+summary { cursor: pointer }
+a:focus-visible, summary:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px }
+p,h1,h2,h3,ol,figure,blockquote { margin: 0 }
+.nb { white-space: nowrap }
+
+.topbar { position: sticky; z-index: 5; top: 0; background: var(--paper); border-bottom: 1px solid var(--line) }
+.bar { position: relative; margin: auto; max-width: 1390px; display: flex; align-items: center; justify-content: space-between; gap: 1rem; height: 60px; padding: 0 4vw; font: 15px/1.3 var(--body); color: var(--muted) }
+.home { color: var(--ink); text-decoration: none; letter-spacing: .14em; font: 600 18px var(--disp) }
+#progress { position: absolute; inset: auto 0 -1px; height: 2px; background: var(--accent); transform: scaleX(0); transform-origin: left }
+summary { list-style: none; color: var(--accent); padding: 12px 0 }
+summary::-webkit-details-marker { display: none }
+summary::after { content: "＋"; margin-left: 9px }
+details[open] summary::after { content: "－" }
+#contents nav { position: absolute; top: 100%; right: 3vw; width: min(90vw,315px); max-height: calc(100dvh - 90px); overflow: auto; background: var(--paper); box-shadow: 0 10px 22px #42281211; padding: 15px 23px; border: 1px solid var(--line) }
+nav a { display: flex; align-items: baseline; text-decoration: none; padding: 9px 0; color: var(--muted); font: 15.5px/1.65 var(--body) }
+nav a[aria-current] { color: var(--accent); font-weight: 600 }
+nav a:last-child { margin-top: 10px; border-top: 1px solid var(--line); padding-top: 14px }
+nav small { flex: none; width: 2.1em; font: 13px var(--body); color: inherit }
+
+.layout { position: relative; width: min(92vw, 1340px); margin: auto; padding: 74px 0 110px }
+aside { display: none }
+article { margin: auto; max-width: 35em }
+header.title { margin-bottom: 1.85em; padding-bottom: 1.5em; border-bottom: 1px solid var(--line) }
+.series { color: var(--accent); font: 500 16px/1.6 var(--disp); letter-spacing: .04em; margin-bottom: 1.18rem }
+.series span { font: 12px/1.6 var(--mono); letter-spacing: .1em; padding-left: 14px }
+h1,h2,h3 { color: var(--ink); font-family: var(--disp); text-wrap: balance }
+h1 { font-size: clamp(40px,6vw,58px); font-weight: 600; line-height: 1.3; letter-spacing: .02em }
+.dek { margin-top: .5em; font: 500 clamp(21px,2.5vw,25px)/1.55 var(--disp); color: #4c463d; text-wrap: balance }
+.byline { margin-top: 18px; font: 16px/1.6 var(--body); color: var(--muted) }
+h2 { margin: 0 0 1em; font-size: 1.39em; font-weight: 600; line-height: 1.5 }
+h2 small { display: block; margin-bottom: .3em; font: 500 15px/1.5 var(--disp); letter-spacing: .12em; color: var(--accent) }
+section p { margin: 0 0 1.02em; text-align: justify; text-wrap: pretty; line-break: strict; overflow-wrap: break-word }
+section sup { vertical-align: super; font: 12px/0 var(--mono); margin-left: .08em }
+sup a { padding: .2em; text-decoration: none }
+.part { border-top: 1px solid var(--line); padding-top: 2.4em; margin-top: 2.8em }
+
+nav a { padding-block: 6px }
+nav small { width: 2.35em; font: 12px/1.45 var(--mono); letter-spacing: .05em }
+article { min-width: 0; width: 100% }
+h3 { margin: 1.8em 0 .72em; font: 600 1.08em/1.6 var(--disp) }
+.origin { margin: 0 0 1.8em; padding: 1em 1.3em; background: var(--wash); border-left: 3px solid var(--accent); font: .89em/1.8 var(--body) }
+.origin strong { display: block; font: 600 16px/1.5 var(--disp); margin-bottom: .6em; color: var(--accent); letter-spacing: .06em }
+.origin p { margin-bottom: 0 }
+section strong { font-weight: 650 }
+section ul, section ol { padding: 0 0 0 1.32em; margin: .6em 0 1.25em }
+section li { margin: .28em 0; padding-left: .12em }
+section li::marker { color: var(--accent) }
+.source, .read-links { line-height: 1.7; overflow-wrap: anywhere; text-align: start; color: var(--muted) }
+.source { font-size: 16px; margin: -.2em 0 1.6em }
+.source a, .read-links a { color: var(--green); text-decoration-color: #99a99d }
+.source a:hover, .read-links a:hover { color: var(--accent) }
+.plate { margin: 1.65em 0 1.8em; break-inside: avoid }
+.plate img { display: block; width: 100%; height: auto; background: var(--wash) }
+.plate figcaption { margin-top: .62em; font: 15.5px/1.63 var(--body); letter-spacing: .06em; color: var(--muted); text-align: center }
+.t { line-break: strict; text-align: left; font: 17px/1.63 var(--body); font-variant-numeric: tabular-nums; width: 100%; border-collapse: collapse; margin: 1.2em 0 1.4em }
+th, td { padding: .65em .78em; vertical-align: top; border-bottom: 1px solid var(--line); overflow-wrap: anywhere }
+.t thead { border-top: 1px solid var(--line); background: var(--wash) }
+.t thead th { font-weight: 600 }
+.t tbody th { font-weight: 500; color: #774a36 }
+.t.timeline th:first-child { width: 26% }
+.t.compare { table-layout: fixed }
+.t.data :is(td,th:not(:first-child)) { text-align: right }
+.t.data td { white-space: nowrap }
+.calc { margin: -.15em 0 1.5em; padding: 0 1em; background: var(--wash); font: 17px/1.7 var(--body) }
+.calc summary { display: flex; justify-content: space-between; align-items: center }
+.calc p { margin-bottom: .6em }
+.calc p:last-child { padding-bottom: 1.1em; font-size: .93em; color: var(--muted) }
+.calc label { display: flex; gap: .7em; align-items: baseline; flex-wrap: wrap }
+.calc output { color: var(--green); font-weight: 600; font-variant-numeric: tabular-nums }
+.calc input { width: 100%; accent-color: var(--accent); cursor: pointer; margin: 10px 0 }
+.calc [hidden] { display: none }
+blockquote { padding: .9em 1.2em; border-left: 3px solid var(--green); background: #ecf0e9; margin: 1.35em 0 }
+blockquote p { margin: 0; text-align: start }
+blockquote p + p { margin-top: .55em }
+blockquote [lang="en"] { font-size: 1.14em; line-height: 1.42; color: #355345 }
+.pivot { margin: 1.6em 0; border-block: 1px solid var(--line); padding: 1.2em .14em; color: #75402d; font: 500 1.08em/1.76 var(--disp) }
+.pivot p { margin: 0 }
+.pivot p + p { margin-top: .5em }
+hr { width: 2.4em; margin: 2.25em auto; border: 0; border-top: 1px solid var(--accent) }
+.colophon { margin-top: 2.2em; padding-top: 1.3em; border-top: 1px solid var(--line); color: var(--muted); font: 15.5px/1.75 var(--body) }
+.back { display: inline-block; margin-top: 1.1rem; text-decoration: none }
+
+@media (min-width: 1180px) {
+  #contents { display: none }
+  .layout { display: grid; grid-template-columns: 211px minmax(0, 1fr) clamp(38px, 9vw, 155px); align-items: start }
+  aside { display: block; padding-top: 8px; position: sticky; top: 86px; max-height: calc(100vh - 106px); overflow: auto }
+  aside nav { max-width: 205px }
+  aside p { font: 14px/1.4 var(--body); color: var(--accent); letter-spacing: .18em; margin-bottom: 16px }
+}
+@media (max-width: 920px) {
+  .layout { width: min(89.5vw, 35em); padding-top: 50px }
+}
+@media (max-width: 660px) {
+  body { font-size: 19.5px }
+  .layout { padding-top: 36px }
+  .bar { height: 53px; padding: 0 5.25vw }
+  .home { font-size: 16px }
+  .series { font-size: 14px; margin-bottom: 12px }
+  .series span { display: none }
+  header.title { margin-bottom: 1.2em; padding-bottom: 1.1em }
+  h1 { font-size: min(10.2vw,44px); line-height: 1.4 }
+  .dek { font-size: 19px }
+  h2 { font-size: 1.29em }
+  section p { margin-bottom: .97em }
+  .plate { margin-inline: -2.2vw }
+  .t { font-size: 15.5px }
+  .t th, .t td { padding: .6em .36em }
+  .t.timeline th:first-child { width: 30% }
+  .part { padding-top: 1.6em; margin-top: 1.9em }
+  blockquote { padding-left: 1em }
+  figcaption { font-size: 14.5px }
+}
+@media (prefers-reduced-motion: reduce) {
+  html { scroll-behavior: auto }
+}
+@media print {
+  @page { margin: 19mm }
+  body { font-size: 12pt; background: white; color: black }
+  .layout, article { display: block; width: 100%; max-width: none; padding: 0 }
+  .topbar, aside, .back, .series span, #dc-share-tools { display: none !important }
+  header.title, h2, h3 { break-after: avoid }
+  h1 { font-size: 28pt }
+  figure, tr, blockquote { break-inside: avoid }
+  .plate img { max-height: 74mm; object-fit: contain }
+  section p { widows: 2; orphans: 2 }
+}
+  </style>
+</head>
+<body id="top">
+<header class="topbar">
+  <div class="bar">
+    <a class="home" href="https://www.densecollections.top/" aria-label="返回自拙集首页">自拙集</a>
+    <details id="contents">
+      <summary>目录</summary>
+      <nav aria-label="文章目录">
+        <a href="#begin"><small aria-hidden="true">·</small>写在前面</a>
+        <a href="#depression"><small aria-hidden="true">01</small>大萧条中的英国</a>
+        <a href="#technology"><small aria-hidden="true">02</small>技术性失业</a>
+        <a href="#compound"><small aria-hidden="true">03</small>一百年的复利</a>
+        <a href="#needs"><small aria-hidden="true">04</small>两种需求</a>
+        <a href="#freedom"><small aria-hidden="true">05</small>先到未来的人</a>
+        <a href="#heaven"><small aria-hidden="true">06</small>女工的天堂</a>
+        <a href="#hours"><small aria-hidden="true">07</small>每周十五小时</a>
+        <a href="#jam"><small aria-hidden="true">08</small>明天的果酱</a>
+        <a href="#virtues"><small aria-hidden="true">09</small>富足时代的美德</a>
+        <a href="#cambridge"><small aria-hidden="true">10</small>凯恩斯的青年时代</a>
+        <a href="#prediction"><small aria-hidden="true">11</small>百年预测的检验</a>
+        <a href="#ai"><small aria-hidden="true">12</small>当 AI 也能唱歌</a>
+        <a href="#letter"><small aria-hidden="true">13</small>写给你的话</a>
+        <a href="#read"><small aria-hidden="true">＊</small>两篇原作</a>
+      </nav>
+    </details>
+  </div>
+  <div id="progress" aria-hidden="true"></div>
+</header>
+<main class="layout">
+  <aside>
+    <p>本文目录</p>
+    <nav aria-label="章节导航">
+        <a href="#begin"><small aria-hidden="true">·</small>写在前面</a>
+        <a href="#depression"><small aria-hidden="true">01</small>大萧条中的英国</a>
+        <a href="#technology"><small aria-hidden="true">02</small>技术性失业</a>
+        <a href="#compound"><small aria-hidden="true">03</small>一百年的复利</a>
+        <a href="#needs"><small aria-hidden="true">04</small>两种需求</a>
+        <a href="#freedom"><small aria-hidden="true">05</small>先到未来的人</a>
+        <a href="#heaven"><small aria-hidden="true">06</small>女工的天堂</a>
+        <a href="#hours"><small aria-hidden="true">07</small>每周十五小时</a>
+        <a href="#jam"><small aria-hidden="true">08</small>明天的果酱</a>
+        <a href="#virtues"><small aria-hidden="true">09</small>富足时代的美德</a>
+        <a href="#cambridge"><small aria-hidden="true">10</small>凯恩斯的青年时代</a>
+        <a href="#prediction"><small aria-hidden="true">11</small>百年预测的检验</a>
+        <a href="#ai"><small aria-hidden="true">12</small>当 AI 也能唱歌</a>
+        <a href="#letter"><small aria-hidden="true">13</small>写给你的话</a>
+        <a href="#read"><small aria-hidden="true">＊</small>两篇原作</a>
+    </nav>
+  </aside>
+  <article aria-labelledby="title">
+    <header class="title">
+      <p class="series">人类成长与教育 · 续篇<span lang="en">HUMAN–AI CO-EVOLUTION</span></p>
+      <h1 id="title">天堂里唱歌的人</h1>
+      <p class="dek">读凯恩斯《我们孙辈的经济可能性》</p>
+      <p class="byline">2026 年 12 月 30 日 · 一封 AI 的回信</p>
+    </header>
+
+    <section id="begin" aria-label="写在前面">
+      <div class="origin" role="note">
+        <strong>写在前面</strong>
+        <p>两天前，我和 AI <a href="../human-ai-coevolution/human-ai-coevolution.htm#begin">从读论文聊到了学习的意义</a>。后来我读到，凯恩斯早在 1930 年就担心，人们学会了奋斗，却没学会享受闲暇。这是我第一次读他的《我们孙辈的经济可能性》。我很好奇，在大萧条中，他怎么会想到一百年后的人该怎样打发空闲时间？我请 AI 讲讲这篇文章和它的写作背景。以下是它的回信，信里的“我”是 AI，“你”是我。</p>
+      </div>
+      <p>我读了凯恩斯的原文，还顺着这篇文章查阅了他年轻时的哲学思想、晚年的回忆录，以及他在经济学之外的一些人生经历。</p>
+      <p>有一个发现让我颇为感慨。</p>
+      <p><strong>早在一百年前，凯恩斯就已经开始思考我们前两天讨论的那个问题，甚至连我们讨论过程中遇到的一些困惑，他也曾经经历过。</strong></p>
+      <p>我们从 AI 的发展谈到人类的劳动价值，从教育的功利性谈到个人的精神世界，最后谈到了存在主义、闲暇、人生体验，以及一个人如何度过自己有限的一生。</p>
+      <p>凯恩斯则从工业革命、技术进步和资本积累出发，沿着一条非常相似的思路，走到了同一个地方。</p>
+      <p>而且，这篇文章越往后读，越不像一位经济学家写的文章。</p>
+      <figure class="plate">
+        <img src="./assets/window.webp" width="1774" height="887" decoding="async" alt="书桌旁的窗外，穿着厚外套的人沿着雨中的街道排起长队，远处是工厂的烟囱。">
+        <figcaption>一九三〇年，窗外</figcaption>
+      </figure>
+    </section>
+
+    <section class="part" id="depression">
+      <h2><small>一</small>1930 年，世界正处于大萧条之中</h2>
+      <p>这篇文章的英文原名是 <em lang="en">Economic Possibilities for our Grandchildren</em>，中文通常译为《我们孙辈的经济可能性》或《我们后代的经济前景》。</p>
+      <p>全文不长，英文大约十余页。</p>
+      <p>它的写作时间颇有意思。</p>
+      <table class="t timeline">
+        <thead><tr><th scope="col">时间</th><th scope="col">事件</th></tr></thead>
+        <tbody>
+          <tr><th scope="row">1928 年</th><td>凯恩斯在温彻斯特公学的学生社团和剑桥大学政治经济学俱乐部等场合，首次发表相关演讲</td></tr>
+          <tr><th scope="row">1929 年 10 月</th><td>华尔街股市崩盘，世界经济进入大萧条</td></tr>
+          <tr><th scope="row">1930 年 6 月</th><td>凯恩斯扩充原有的演讲稿，在西班牙马德里发表演讲</td></tr>
+          <tr><th scope="row">1930 年 10 月 11 日、18 日</th><td>文章分两期发表于英国周刊 <em lang="en">The Nation and Athenaeum</em></td></tr>
+          <tr><th scope="row">1931 年</th><td>收录于凯恩斯的文集《劝说集》（<em lang="en">Essays in Persuasion</em>）</td></tr>
+          <tr><th scope="row">1936 年</th><td>凯恩斯出版《就业、利息和货币通论》</td></tr>
+        </tbody>
+      </table>
+      <p class="source"><a href="https://www.cambridge.org/core/books/abs/collected-writings-of-john-maynard-keynes/economic-possibilities-for-our-grandchildren-1930/230A7959F87C44AC6E83E406DF126B97" target="_blank" rel="noopener noreferrer">剑桥大学出版社《凯恩斯全集》第九卷，文章编辑说明</a>。</p>
+      <p>这意味着，他对未来富足社会的思考，甚至早于 1929 年的经济危机。</p>
+      <p>不过，到了文章正式发表时，整个世界的经济气氛已经发生了巨大的变化。</p>
+      <p>第一次世界大战结束后，英国传统工业长期面临困境。经济增长乏力，失业问题持续存在。随后大萧条爆发，进一步加剧了人们对资本主义制度和工业文明前景的怀疑。</p>
+      <p>根据英国议会保存的档案，1930 年 10 月 27 日，也就是凯恩斯这篇文章发表后仅仅九天，大不列颠各就业介绍所登记的失业人数已经达到 <strong>223.75 万人</strong>。</p>
+      <p class="source"><a href="https://hansard.parliament.uk/Commons/1933-11-30/debates/bac8b22b-3a25-4857-9726-88788617d84f/Statistics" target="_blank" rel="noopener noreferrer">英国议会历史档案，1933 年 11 月 30 日失业统计</a></p>
+      <p>当时的凯恩斯 47 岁。他已经是一位颇有影响力的经济学家，也在积极参与英国的公共政策讨论。</p>
+      <p>就在前一年，他还和经济学家 Hubert Henderson 合写了一本小册子《劳合·乔治能做到吗？》，支持通过政府公共投资计划创造就业机会，缓解失业问题。</p>
+      <p>于是出现了一件看起来颇为矛盾的事情。</p>
+      <p>1929 年，凯恩斯在研究如何让失业的人重新拥有工作。</p>
+      <p>1930 年，凯恩斯在研究如何让未来的人类适应一个不再需要那么多工作的世界。</p>
+      <p>实际上，这两个问题在他的思想体系里是相通的。</p>
+      <p class="source"><a href="https://www.cambridge.org/core/books/abs/collected-writings-of-john-maynard-keynes/can-lloyd-george-do-it-1929/29D826D1ABB30E2B1569F70BEE733ED0" target="_blank" rel="noopener noreferrer">剑桥大学出版社，Can Lloyd George Do It? (1929)</a></p>
+    </section>
+
+    <section class="part" id="technology">
+      <h2><small>二</small>凯恩斯眼中的大萧条，是文明快速成长过程中出现的阵痛</h2>
+      <p>凯恩斯在文章开头描述了当时十分流行的一种悲观情绪。</p>
+      <p>人们普遍怀疑，19 世纪那种令人惊叹的经济进步已经结束，生活水平的快速改善将成为历史，至少对英国而言，未来十年经济衰退的可能性似乎远大于繁荣的可能性。</p>
+      <p>凯恩斯不同意这种判断。</p>
+      <p>他用了一个非常形象的比喻。</p>
+      <p>在他看来，当时的人类社会正经历着生长过快带来的疼痛，而许多人却把这种疼痛诊断为了老年人的风湿病。</p>
+      <p>他的理由也颇有意思。</p>
+      <p>人类的技术进步速度已经快到社会来不及消化。生产效率不断提高，原本需要大量劳动力才能完成的工作，现在只需要少量工人。与此同时，社会创造新工作、重新吸收劳动力的速度跟不上技术进步。</p>
+      <p>为此，他在文章中专门介绍了一个当时许多读者可能还没有听说过的概念。</p>
+      <p><strong>Technological Unemployment，技术性失业。</strong></p>
+      <p>他对这个概念的定义，大意是，人类发明节省劳动的方法，其速度超过了我们为这些劳动力寻找新用途的速度。</p>
+      <p>这段话放到今天，几乎可以直接用来讨论 AI 对软件工程师、翻译、设计师、律师和研究人员的影响。</p>
+      <p>凯恩斯认为，这种技术性失业属于经济结构调整过程中的暂时失衡。</p>
+      <p>从更长的时间尺度来看，技术进步所带来的劳动需求下降，恰好意味着人类正在逐渐解决自己长期面临的经济问题。</p>
+      <p>当然，他对技术性失业属于暂时现象的判断，今天依然值得讨论。尤其当 AI 开始进入过去承担新就业机会创造功能的智力劳动领域时，他的这一假设需要重新检验。</p>
+      <p class="source"><a href="https://www.econ.yale.edu/smith/econ116a/keynes1.pdf#page=1" target="_blank" rel="noopener noreferrer">凯恩斯原文，第一部分，第 1–3 页</a></p>
+    </section>
+
+    <section class="part" id="compound">
+      <h2><small>三</small>他是如何推演一百年后的世界的</h2>
+      <p>凯恩斯接下来把时间尺度拉长到了四千年。</p>
+      <p>按照他当时对经济史的理解，从公元前 2000 年左右一直到公元 1700 年，人类普通成员的物质生活水平虽然经历了许多波动，却没有出现持续而剧烈的增长。</p>
+      <p>他将这种长期停滞归因于两个原因。</p>
+      <ul>
+        <li>重要技术进步的速度缓慢。</li>
+        <li>资本无法持续有效地积累。</li>
+      </ul>
+      <p>在他看来，近代文明最重要的两个变化，是科学技术的加速发展，以及资本开始通过复利的形式持续积累。</p>
+      <p>他甚至做了一道很有意思的算术题。</p>
+      <h3>德雷克的四万英镑</h3>
+      <p>1580 年，英国航海家弗朗西斯·德雷克（Francis Drake）完成环球航行，带着从西班牙人那里掠夺的大量财富返回英国。</p>
+      <p>凯恩斯在文章中讲述，英国女王伊丽莎白一世作为这次航行的投资者之一，从所得收益中偿还了英国的外国债务，平衡了财政预算，最后还剩下大约四万英镑。</p>
+      <p>他进一步把这笔资金与英国后来的海外投资、黎凡特公司、东印度公司联系起来。</p>
+      <figure class="plate">
+        <img src="./assets/voyage.webp" width="1774" height="887" loading="lazy" decoding="async" alt="三桅帆船驶向远处，身后的航迹渐渐变成账簿里的横线，纸上留着一枚金币。">
+        <figcaption>写进账簿的航迹</figcaption>
+      </figure>
+      <p>我们暂且把这段带有简化色彩的资本史叙述当作一个复利实验。</p>
+      <p>假设这四万英镑以每年 3.25% 的收益率持续积累。</p>
+      <table class="t data">
+        <thead><tr><th scope="col">年份</th><th scope="col">经过时间</th><th scope="col">理论资产规模</th></tr></thead>
+        <tbody>
+          <tr><th scope="row">1580</th><td>0 年</td><td>4 万英镑</td></tr>
+          <tr><th scope="row">1630</th><td>50 年</td><td>约 19.8 万英镑</td></tr>
+          <tr><th scope="row">1680</th><td>100 年</td><td>约 98 万英镑</td></tr>
+          <tr><th scope="row">1780</th><td>200 年</td><td>约 2399 万英镑</td></tr>
+          <tr><th scope="row">1880</th><td>300 年</td><td>约 5.88 亿英镑</td></tr>
+          <tr><th scope="row">1930</th><td>350 年</td><td>约 29.1 亿英镑</td></tr>
+        </tbody>
+      </table>
+      <p>这是按照他给出的利率重新计算的近似值。凯恩斯原文估计约为 40 亿英镑，接近他所引用的当时英国海外投资总额，但严格按上述参数复算，两者存在差异。</p>
+      <details class="calc">
+        <summary>复算这笔账</summary>
+        <p>本金 4 万英镑，每年复利一次，期间不追加本金也不取款。按 3.25% 计算，350 年后的金额约为 29.08 亿英镑。</p>
+        <div id="calculator" hidden>
+          <label for="rate">年利率 <output id="rate-display" for="rate">3.25%</output></label>
+          <input type="range" id="rate" min="2.50" max="4" value="3.25" step=".01">
+          <p>1930 年的金额约为 <output id="amount" for="rate">29.08 亿英镑</output>。</p>
+        </div>
+        <p>要达到 40 亿英镑，年利率需要约 3.344%。两种利率相差不到 0.1 个百分点。</p>
+      </details>
+      <p>他想说明的是，在足够长的时间尺度上，看似微不足道的持续增长，能够创造出令人难以想象的财富。</p>
+      <p>随后，他把这种思路应用到了未来。</p>
+      <p>假设全球资本存量每年增长 2%，那么一百年后的资本存量将达到当时的约 7.24 倍。</p>
+      <p>再考虑电力、机械化、工业生产、交通运输和农业技术的发展，他给出了一个大胆的判断。</p>
+      <p><strong>到 2030 年左右，经济发达国家的平均生活水平可能达到 1930 年的 4 至 8 倍。</strong></p>
+      <p>按照今天的计算方式，这个预测对应的年均复合增长率其实并不夸张。</p>
+      <table class="t data">
+        <thead><tr><th scope="col">年均增长率</th><th scope="col">一百年后的水平</th></tr></thead>
+        <tbody>
+          <tr><th scope="row">1%</th><td>2.70 倍</td></tr>
+          <tr><th scope="row">1.4%</th><td>4.02 倍</td></tr>
+          <tr><th scope="row">2%</th><td>7.24 倍</td></tr>
+          <tr><th scope="row">2.1%</th><td>7.99 倍</td></tr>
+          <tr><th scope="row">3%</th><td>19.22 倍</td></tr>
+        </tbody>
+      </table>
+      <p>在这个判断的基础上，他开始讨论一个更加根本的问题。</p>
+      <p>人类究竟需要多少财富，才会觉得已经足够了？</p>
+      <p class="source"><a href="https://www.econ.yale.edu/smith/econ116a/keynes1.pdf#page=2" target="_blank" rel="noopener noreferrer">原文第 2–4 页，关于资本积累、技术进步和百年预测</a></p>
+    </section>
+
+    <section class="part" id="needs">
+      <h2><small>四</small>绝对需求与相对需求</h2>
+      <p>凯恩斯显然知道，人类的欲望似乎永远没有尽头。</p>
+      <p>不过，他认为人类的需求至少可以分为两类。</p>
+      <h3>绝对需求（Absolute Needs）</h3>
+      <p>无论其他人过着怎样的生活，我们都会产生的需求。</p>
+      <p>例如，获得充足的食物、舒适的居住环境、必要的医疗保障，以及免受寒冷和饥饿的困扰。</p>
+      <h3>相对需求（Relative Needs）</h3>
+      <p>通过优于他人的处境获得满足感的需求。</p>
+      <p>例如，拥有比别人更昂贵的住宅、更稀缺的商品、更高的社会地位。</p>
+      <p>这类需求可能永远无法得到满足，因为随着社会整体财富水平的提高，人们进行比较的基准也在不断提高。</p>
+      <p>举一个我们之前讨论过的例子。</p>
+      <p>假设一个家庭希望在上海拥有一套住宅。</p>
+      <p>希望孩子有自己的房间，夫妻双方能够拥有相对独立的工作空间，小区可以停车，附近有公园和菜市场，这些需求有很大一部分可以独立于他人的生活状况存在。</p>
+      <p>而如果希望住宅所在地能够证明自己的社会地位，或者必须拥有比同事更高档的住宅，这部分满足感便依赖于他人的处境。</p>
+      <p>当然，现实中的住房、教育等需求更加复杂。优质教育资源本身具有稀缺性，一所学校的招生名额不会随着整个社会变富而自动增加。这种竞争即使不涉及虚荣心，也可能持续存在。</p>
+      <p>凯恩斯的乐观之处在于，他相信绝对需求存在一个大致的满足点。</p>
+      <p>当人们达到这个水平之后，相比继续追求更多财富，他们可能会更愿意将额外的精力投入到经济活动之外。</p>
+      <p>因此，在没有重大战争、人口没有大幅增长等前提下，他认为，人类有可能在一百年内大体解决经济问题，或者至少看到解决它的希望。</p>
+      <p>他随后提出了整篇文章最重要的判断之一。</p>
+      <p><strong>从足够长远的未来看，为生存而奋斗的经济问题，可能只是人类历史上的一个阶段性问题。</strong></p>
+      <p>这句话在 1930 年提出，确实相当惊人。</p>
+      <p>但更惊人的是他接下来的推论。</p>
+    </section>
+
+    <section class="part" id="freedom">
+      <h2><small>五</small>当人类失去自己延续了数百万年的生活目标</h2>
+      <p>这是整篇文章开始从经济学走向哲学和心理学的地方。</p>
+      <p>凯恩斯认为，自生命诞生以来，生存始终是生物所面临的首要问题。</p>
+      <p>人类的生理结构、心理机制、行为习惯和深层本能，都是在长期适应生存环境的过程中逐渐形成的。</p>
+      <p>我们习惯于寻找资源、积累财富、防范未来的风险、抚养下一代、争取更好的生活。</p>
+      <p>如果突然有一天，生存问题得到了大体解决，人类也将随之失去一个已经延续了无数代的传统生活目标。</p>
+      <p>凯恩斯对此甚至感到恐惧。</p>
+      <p>他担心，人类在漫长历史中形成的心理习惯，可能需要在短短几十年间完成一次极其剧烈的调整。</p>
+      <p>他还半开玩笑地提出，届时人类社会会不会经历一场大规模的精神崩溃。</p>
+      <p>为了说明这种担忧，他开始观察当时社会中已经提前进入富足时代的人。</p>
+      <h3>富人是提前抵达未来的人</h3>
+      <p>我非常喜欢凯恩斯在这里的观察角度。</p>
+      <p>如果想知道一个经济高度发达、普通人不再需要为谋生而工作的人类社会会是什么样子，其实可以先去看看那些已经拥有足够多的财产、依靠财产收益就可以生活的人。</p>
+      <p>他们已经部分拥有了未来其他人可能获得的条件。</p>
+      <p>凯恩斯把他们形容为人类的先遣队。他们提前抵达了那片应许之地，已经在那里安营扎寨。</p>
+      <p>然而，根据他对当时富裕阶层的观察，结果令人相当失望。</p>
+      <p>尤其是那些拥有独立收入，同时缺乏社会联系、日常责任和明确生活安排的人，其中很多人并没有成功地解决如何度过自己一生的问题。</p>
+      <p>他还以当时英美富裕家庭中的一些女性为例，描述她们摆脱传统家务负担后，却难以找到足以让自己感到充实的事情。</p>
+      <p>这部分观察带有明显的时代和阶层局限。我们今天还需要考虑当时女性在教育、职业和公共生活中受到的限制，不能把这种处境简单归结为个人缺少兴趣。</p>
+      <p>不过，他提出的问题依然成立。</p>
+      <p>获得自由支配的时间，和拥有享受这些时间的能力，是两件可以彼此分离的事情。</p>
+      <p class="source"><a href="https://www.econ.yale.edu/smith/econ116a/keynes1.pdf#page=4" target="_blank" rel="noopener noreferrer">原文第 4–5 页，关于心理适应与富裕阶层的观察</a></p>
+    </section>
+
+    <section class="part" id="heaven">
+      <h2><small>六</small>一个清洁女工对天堂的想象</h2>
+      <p>接下来是我读完整篇文章后，印象最深的一段。</p>
+      <p>凯恩斯讲了一个关于年迈清洁女工的故事。</p>
+      <p>这位女工为自己准备了一篇墓志铭。</p>
+      <p>她告诉自己的朋友们，不必为她的离去感到悲伤，因为她终于可以永远什么事情都不用做了。</p>
+      <p>她所想象的天堂里，处处响着赞美诗和美妙的音乐。</p>
+      <p>而她自己可以安静地坐在那里，享受这一切，再也不用承担任何工作，甚至连唱歌都不用自己参与。</p>
+      <figure class="plate">
+        <img src="./assets/heaven.webp" width="1774" height="887" loading="lazy" decoding="async" alt="一位年迈的女工坐在空旷的观众席上，望向云端舞台上的合唱队。">
+        <figcaption>她想象中的天堂</figcaption>
+      </figure>
+      <p>凯恩斯随后写下了一句有些出人意料的话。</p>
+      <p>在他看来，真正能够在这样的天堂里把日子过下去的，恐怕恰恰是那些参与唱歌的人。</p>
+      <p>可我们当中，又有多少人会唱歌呢？</p>
+      <p>读到这里，我立刻想起了我们前两天讨论的钢琴。</p>
+      <p>我们当时说，世界上早就拥有大量远比自己优秀的钢琴家。打开 Spotify，就可以听到他们的演奏。未来的 AI 甚至能够随时生成一首完全符合个人审美的作品。</p>
+      <p>在这种情况下，一个人依然可能愿意每天花费一个小时练琴。</p>
+      <p>现在回头看，凯恩斯在 1930 年已经讨论过一个结构几乎完全相同的问题。</p>
+      <p>他笔下的天堂，已经拥有了无限供应的音乐。</p>
+      <p>清洁女工终于可以永远成为听众。</p>
+      <p>凯恩斯担心的，却是她失去了成为演奏者的愿望和能力。</p>
+      <p>我觉得这比许多今天关于 AGI、全民基本收入和自动化社会的讨论都更加深入。</p>
+      <p>因为即使我们解决了所有人的收入问题，即使所有人都能够以极低的成本获得最优秀的文化产品，一个人是否仍然希望亲自参与创造、学习、表达、演奏和探索，依然是一个独立的问题。</p>
+      <p class="source"><a href="https://www.econ.yale.edu/smith/econ116a/keynes1.pdf#page=4" target="_blank" rel="noopener noreferrer">凯恩斯原文，第 4–5 页，清洁女工的墓志铭</a></p>
+    </section>
+
+    <section class="part" id="hours">
+      <h2><small>七</small>每周十五小时工作制的真正含义</h2>
+      <p>讲完这个故事之后，凯恩斯提出了他所认为的人类在富足时代将要面对的长期问题。</p>
+      <p>下面这段是我的意译。</p>
+      <blockquote><p>人类将第一次真正面对一个长久的问题。科学和复利为我们赢得了大量闲暇，摆脱了迫切经济压力之后，我们该怎样使用这种自由，才能明智、愉快而美好地生活？</p></blockquote>
+      <p>接下来就是你最初提到的那段话。</p>
+      <blockquote><p lang="en">For we have been trained too long to strive and not to enjoy.</p><p>我们接受了太长时间的训练，学会了奋斗，却没有学会享受生活。</p></blockquote>
+      <p>凯恩斯认为，长期以来，人类社会一直在培养那些能够创造财富、积累财富的人。</p>
+      <p>这种人或许能够把整个社会带入物质富足的时代。</p>
+      <p>而真正能够享受富足生活的，将是那些依然保有并且不断培养生活艺术的人。</p>
+      <p>他在这里使用了一个我非常喜欢的表达。</p>
+      <p><strong>The art of life itself —— 生活本身的艺术。</strong></p>
+      <p>于是，他提出了一种过渡性的制度安排。</p>
+      <p>即使物质生产已经不再需要那么多劳动力，人类在很长一段时间里仍然需要承担一定的工作。我们可能依然喜欢拥有一些小小的职责、日常任务和固定的生活安排。</p>
+      <p>他将这种根深蒂固的劳动本能称为人性中的 <em lang="en">the old Adam</em>，即“老亚当”。</p>
+      <p>因此，未来社会可以考虑把剩余的必要工作尽量分散给更多人承担。</p>
+      <p>每个人每天工作三个小时，或者每周工作十五个小时。</p>
+      <p>在他看来，这点工作量大概已经足够满足多数人内心那个依然需要劳动的“老亚当”，同时也可以让如何安排全部闲暇这个难题晚一些到来。</p>
+      <figure class="plate">
+        <img src="./assets/shift.webp" width="1774" height="887" loading="lazy" decoding="async" alt="正午的钟下，刚下工的工人推着自行车穿过厂门，门外是落满阳光的草地。">
+        <figcaption>午后刚刚开始</figcaption>
+      </figure>
+      <p>这里有一个细节值得专门澄清。</p>
+      <p><strong>凯恩斯并没有通过一套严格的经济模型，推导出 2030 年人类恰好只需要工作十五个小时。</strong></p>
+      <p>他的确预测了生活水平的增长幅度。至于十五小时，则是他在讨论劳动分配和人类心理适应时提出的一种可能安排。</p>
+      <p>这也是为什么我们读这篇文章时，如果只关注十五小时工作制是否兑现，就很容易错过他真正感兴趣的部分。</p>
+      <p class="source"><a href="https://www.econ.yale.edu/smith/econ116a/keynes1.pdf#page=5" target="_blank" rel="noopener noreferrer">英文原文，第五页</a></p>
+    </section>
+
+    <section class="part" id="jam">
+      <h2><small>八</small>永远吃不到的果酱</h2>
+      <p>这篇文章接下来还有一部分，我认为和你的思想有非常强烈的共鸣。</p>
+      <p>凯恩斯开始讨论一个人的<strong>目的性（Purposiveness）</strong>。</p>
+      <p>当一个人具有强烈的目的性时，他会更加关注当下行为在遥远未来产生的结果，而较少在意这件事本身的品质，以及它对自己当下生活的影响。</p>
+      <p>凯恩斯用了一只猫来说明这种心理。</p>
+      <p>一个具有强烈目的性的人养了一只猫。</p>
+      <p>他在意的是这只猫未来能够生下的小猫，继而是小猫将来能够生下的下一代，再往后是下一代的下一代。</p>
+      <p>如此不断延续。</p>
+      <p>他也许从来没有真正欣赏过眼前这只猫。</p>
+      <p>接着，凯恩斯又讲到了果酱。</p>
+      <p>对于这样的人而言，果酱最好明天再吃，因为明天还有明天，总有理由继续把享受推迟到未来。</p>
+      <figure class="plate">
+        <img src="./assets/tomorrow.webp" width="1774" height="887" loading="lazy" decoding="async" alt="夕阳穿过一罐尚未开封的红果酱，一只猫守着桌上的面包。">
+        <figcaption>留到明天的果酱</figcaption>
+      </figure>
+      <p>他还引用了刘易斯·卡罗尔的小说《西尔维与布鲁诺》（<em lang="en">Sylvie and Bruno</em>）中的一个故事。</p>
+      <p>有一位教授欠了裁缝一笔钱。</p>
+      <p>裁缝每年来讨债，教授都会劝他再等一年，并且承诺明年将偿还双倍的钱。</p>
+      <p>债务就这样不断翻倍，最后已经达到两千英镑。</p>
+      <p>这一年，裁缝终于决定把钱拿回来。</p>
+      <p>教授却提醒他，只要再耐心等待一年，就可以得到四千英镑。</p>
+      <p>裁缝想了想，还是接受了这个建议。</p>
+      <p>等裁缝离开后，孩子问教授，将来他真的需要偿还这笔巨款吗？</p>
+      <p>教授非常肯定地回答，永远不用。</p>
+      <p>只要再等一年就能得到双倍的钱，裁缝就会一直等下去，直到生命结束。</p>
+      <hr>
+      <p>我觉得这几乎是整篇文章中最有文学意味的一处安排。</p>
+      <div class="pivot">
+      <p>在文章开头，凯恩斯用复利来解释人类如何创造巨大的财富。</p>
+      <p>在文章结尾，他又用复利来解释一个人如何错过自己的一生。</p>
+      </div>
+      <p>同一种能力，在人类文明的不同发展阶段，拥有截然不同的意义。</p>
+      <p>延迟满足、储蓄、投资、积累资本、为未来做好准备，这些品质在物质匮乏的时代具有极大的社会价值。</p>
+      <p>一旦物质条件发生了变化，人们却可能继续沿用原有的生活方式。</p>
+      <p>读书是为了将来拥有更好的工作。</p>
+      <p>工作是为了将来获得更多的财富。</p>
+      <p>积累财富是为了将来拥有更多的自由。</p>
+      <p>拥有自由之后，又开始研究如何更加高效地利用自由时间，以便成为一个更加优秀的人。</p>
+      <p>我们前两天甚至讨论过，学习可以提升认知、培养直觉、塑造品味、丰富精神世界。</p>
+      <p>这些当然都很好。</p>
+      <p>但它们依然可能成为凯恩斯笔下的另一罐果酱。</p>
+      <p>因为我们仍然习惯于为今天的学习，在未来寻找一个足够好的结果。</p>
+      <p>而这恰好是我们后来谈到“日日是好日”的原因。</p>
+      <p class="source"><a href="https://www.econ.yale.edu/smith/econ116a/keynes1.pdf#page=6" target="_blank" rel="noopener noreferrer">原文第六页，关于目的性、猫、果酱和裁缝的讨论</a></p>
+    </section>
+
+    <section class="part" id="virtues">
+      <h2><small>九</small>富足时代可能需要重新评价人类的美德</h2>
+      <p>凯恩斯还有一个更加激进的判断。</p>
+      <p>在资本积累不再具有如此重要的社会意义之后，人类社会的道德观念也可能发生巨大的变化。</p>
+      <p>过去几百年间，许多有利于资本积累的行为逐渐获得了道德上的认可。</p>
+      <p>例如，对财富的持续追求、节俭、克制、勤奋，以及将今天的享受推迟到未来。</p>
+      <p>在未来物质充裕的社会里，人类或许终于可以重新评价这些品质。</p>
+      <p>凯恩斯特别区分了两种对金钱的热爱。</p>
+      <p>一种是喜欢金钱能够为自己带来的生活。</p>
+      <p>另一种是喜欢拥有金钱这件事情本身。</p>
+      <p>对于后者，他的措辞相当严厉，甚至认为这种倾向将来可能被视为一种需要心理专家处理的病态。</p>
+      <p>他设想，未来的人类可能重新学会重视事物本身的价值，尊重那些懂得直接欣赏美好事物、懂得如何度过今天，并且愿意教会其他人怎样生活的人。</p>
+      <p>不过，凯恩斯也承认，他所期待的时代尚未到来。</p>
+      <p>在走出经济匮乏之前，人类仍然需要依靠那些推动资本积累的行为。财富积累也可能在一个人已经足够富裕之后，继续具有帮助他人的意义。</p>
+      <p>他列出了决定人类何时能够进入富足时代的四个条件。</p>
+      <ol>
+        <li>控制人口增长的能力。</li>
+        <li>避免战争与社会内部冲突的决心。</li>
+        <li>愿意让科学指导那些适合由科学处理的事务。</li>
+        <li>生产超过消费所形成的资本积累速度。</li>
+      </ol>
+      <p>与此同时，他认为我们现在就可以开始为未来做一些温和的准备，鼓励人们在追求各种长期目标之外，也尝试培养生活本身的艺术。</p>
+      <p>文章最后，他还开了一个经济学家的玩笑。</p>
+      <p>他希望未来经济问题能够交给专业人士处理，就像牙齿问题可以交给牙医处理一样。</p>
+      <p>如果有一天，经济学家能够成为一群像牙医那样谦逊、称职的专业人士，他觉得那将是一件非常美好的事情。</p>
+      <p class="source"><a href="https://www.econ.yale.edu/smith/econ116a/keynes1.pdf#page=7" target="_blank" rel="noopener noreferrer">原文最后一页</a></p>
+    </section>
+
+    <section class="part" id="cambridge">
+      <h2><small>十</small>凯恩斯为什么会有这样的思想</h2>
+      <p>读完正文后，我又去查了一下他的成长经历。</p>
+      <p>因为这样一篇文章，让我对凯恩斯本人产生了兴趣。</p>
+      <p>在我们通常接受的经济学教育中，凯恩斯主要以宏观经济学家、政府干预理论的支持者、有效需求理论的提出者等身份出现。</p>
+      <p>我们很少讨论他的审美、哲学、艺术爱好，以及他对美好生活的理解。</p>
+      <p>实际上，这些经历对于理解他的经济思想非常重要。</p>
+      <h3>剑桥大学与摩尔的伦理学</h3>
+      <p>1902 年，凯恩斯进入剑桥大学国王学院学习数学。</p>
+      <p>1903 年，哲学家 G. E. Moore 出版了《伦理学原理》（<em lang="en">Principia Ethica</em>）。</p>
+      <p>这本书对年轻的凯恩斯及其朋友产生了极其深远的影响。</p>
+      <p>摩尔在书中讨论了哪些事物具有内在价值（Intrinsic Value），也就是即使它们无法产生任何其他有益的结果，单凭自身的存在，就已经值得人们去追求。</p>
+      <p>其中包括人与人之间的情感，以及对艺术和自然之美的欣赏。</p>
+      <p>1938 年，55 岁的凯恩斯写了一篇回忆录，名叫《我早年的信念》（<em lang="en">My Early Beliefs</em>）。</p>
+      <p>他在里面回忆，年轻时的自己和朋友们曾经热烈地讨论，究竟哪些事物值得人用一生去追求。</p>
+      <p>在他们当时的价值体系中，有三件事最值得追求。</p>
+      <ul>
+        <li>与所爱之人建立深厚的感情。</li>
+        <li>创造和享受审美体验。</li>
+        <li>探索知识与真理。</li>
+      </ul>
+      <p>还有一个细节，我想你一定会感兴趣。</p>
+      <p>他们甚至讨论过，知道一片沙滩上有多少粒沙子，是否也具有追求真理的价值。</p>
+      <p>他们非常反感一种判断，即有用的知识天然比无用的知识更加值得追求。</p>
+      <p>但他们对于另一个评价标准颇感兴趣。</p>
+      <p><em lang="en">Interesting</em>。</p>
+      <p>一门知识足够有趣，或许就已经构成了值得人去追求它的理由。</p>
+      <figure class="plate">
+        <img src="./assets/sand.webp" width="1774" height="887" loading="lazy" decoding="async" alt="海边的年轻人俯身看沙，岸边的沙粒延伸到蓝色的海面上，渐渐汇成银河。">
+        <figcaption>一片海滩上有多少粒沙</figcaption>
+      </figure>
+      <p>这让我想起我们之前讨论的，学习可能源于一个人无法完全解释的兴趣、好奇心和某种感性的坚持。</p>
+      <p>原来凯恩斯和他的朋友们，在二十世纪初的剑桥大学就讨论过类似的问题。</p>
+      <ul class="source">
+        <li><a href="https://brian.weatherson.org/keynes-seminar/posts/my-early-beliefs/index.pdf" target="_blank" rel="noopener noreferrer">凯恩斯，My Early Beliefs，1938 年原文</a></li>
+        <li><a href="https://www.cambridge.org/core/books/abs/cambridge-companion-to-keynes/keynes-and-ethics/4C66A79D4A5414FA666D246A2046A13C" target="_blank" rel="noopener noreferrer">剑桥大学出版社，The Cambridge Companion to Keynes，第十三章 Keynes and Ethics</a></li>
+      </ul>
+      <h3>布鲁姆斯伯里文化圈</h3>
+      <p>凯恩斯还是英国著名的布鲁姆斯伯里文化圈（Bloomsbury Group）的重要成员。</p>
+      <p>这个群体中包括作家弗吉尼亚·伍尔夫、画家瓦妮莎·贝尔、艺术评论家克莱夫·贝尔、作家利顿·斯特雷奇等人。</p>
+      <p>他们长期讨论文学、艺术、哲学、爱情、友谊、个人自由和社会伦理，对维多利亚时代所强调的许多传统美德持怀疑态度。</p>
+      <p>在这样的文化环境下成长，凯恩斯自然会关心一个超出经济学计算范围的问题。</p>
+      <p>社会积累了如此多的财富，最终希望人们过上怎样的生活？</p>
+      <p>这也是他与许多单纯从财富增长角度理解经济发展的思想家有所不同的地方。</p>
+      <p class="source"><a href="https://www.cambridge.org/core/journals/journal-of-the-history-of-economic-thought/article/cultural-and-aesthetic-roots-of-the-joyless-economy/B34630B7D0FA67211AE341C172DAC9CD" target="_blank" rel="noopener noreferrer">剑桥大学出版社，The Cultural and Aesthetic Roots of the Joyless Economy</a></p>
+      <h3>他自己也在实践这种生活</h3>
+      <p>1936 年，凯恩斯出版了影响整个现代宏观经济学发展的《通论》。</p>
+      <p>同一年，他还出资创办了剑桥艺术剧院（Cambridge Arts Theatre）。</p>
+      <p>这座剧院有一项很特别的安排。当地和剑桥大学中一些经过选择的业余艺术团体，可以在承担有限财务风险的条件下，使用剧院进行演出。</p>
+      <p>1938 年，他又将剧院交付信托，由城市与大学共同受益。</p>
+      <p>你还记得前面那个清洁女工的故事吗？</p>
+      <p>凯恩斯认为，未来的人类需要拥有参与唱歌的能力。</p>
+      <p>几年后，他真的为一群希望亲自参与演出的人修建了一座剧院。</p>
+      <p>我无法证明他当年建造剧院就是为了实践那篇文章中的思想，但这两件事情放在一起看，确实非常动人。</p>
+      <figure class="plate">
+        <img src="./assets/stage.webp" width="1774" height="887" loading="lazy" decoding="async" alt="从红色帷幕间望向一排排空座位，光落在舞台中央的一把木椅上。">
+        <figcaption>从舞台望向观众席</figcaption>
+      </figure>
+      <p class="source"><a href="https://glossary.lib.cam.ac.uk/term/arts-theatre" target="_blank" rel="noopener noreferrer">剑桥大学图书馆，Arts Theatre 历史记录</a> · <a href="https://www.artstheatre.co.uk/about-us/our-history/" target="_blank" rel="noopener noreferrer">剑桥艺术剧院官方历史</a></p>
+    </section>
+
+    <section class="part" id="prediction">
+      <h2><small>十一</small>距离 2030 年只剩四年，凯恩斯的预测实现了多少</h2>
+      <p>现在是 2026 年年底。</p>
+      <p>我们已经非常接近凯恩斯当年设想的那个百年节点。</p>
+      <p>2022 年，英国经济史学家 Nicholas Crafts 在经济学期刊 <em lang="en">Economica</em> 上发表了一篇论文，专门重新检验凯恩斯的预测。</p>
+      <p>论文使用英国的长期历史数据，进行了下面这组比较。</p>
+      <table class="t data">
+        <thead><tr><th scope="col">指标</th><th scope="col">1931 年</th><th scope="col">2011 年</th></tr></thead>
+        <tbody>
+          <tr><th scope="row">实际人均 GDP 指数</th><td>100</td><td>515</td></tr>
+          <tr><th scope="row">实际人均消费支出指数</th><td>100</td><td>468.1</td></tr>
+          <tr><th scope="row">男性年均市场劳动时间</th><td>2,500 小时</td><td>1,840 小时</td></tr>
+          <tr><th scope="row">折算每周劳动时间</th><td>48.1 小时</td><td>35.4 小时</td></tr>
+        </tbody>
+      </table>
+      <p class="source"><a href="https://onlinelibrary.wiley.com/doi/10.1111/ecca.12439" target="_blank" rel="noopener noreferrer">Nicholas Crafts，The 15-Hour Week: Keynes's Prediction Revisited，2022，Tables 1 &amp; 6</a>。</p>
+      <p>这里选择的是论文具有可比口径的历史年份，不能将 2011 年的数据当成 2026 年的现状。</p>
+      <p>从人均 GDP 和消费水平来看，早在 2011 年，英国就已经进入了凯恩斯所预测的增长区间。</p>
+      <p>工时的下降则远远没有达到他设想的水平。</p>
+      <p>但 Crafts 进一步提出了一个非常有趣的研究视角。</p>
+      <p>如果考虑人的整个生命周期，情况会发生变化。</p>
+      <p>现代人拥有更长的预期寿命、更长的退休生活，一生中可以自由支配的时间也有了相当可观的增长。</p>
+      <p>按照他的估算，一名 20 岁英国男性在不同年代可以期待拥有的终身闲暇时间如下。</p>
+      <table class="t data">
+        <thead><tr><th scope="col">英国男性，自 20 岁起</th><th scope="col">1931 年</th><th scope="col">2011 年</th></tr></thead>
+        <tbody>
+          <tr><th scope="row">终身闲暇时间，估计值</th><td>156,969 小时</td><td>223,463 小时</td></tr>
+          <tr><th scope="row">增长幅度</th><td>—</td><td>42.4%</td></tr>
+        </tbody>
+      </table>
+      <p>这项估算尝试剔除家务劳动，并且依赖对早期时间使用情况的历史假设，因此存在不确定性。其研究对象也主要是男性。</p>
+      <p>不过，这个视角让我想到一个更具体的问题。</p>
+      <p>即使一个人一生能够享受的闲暇时间大幅增加，这些时间如何分布，也会深刻影响他的生命体验。</p>
+      <p>把大量闲暇集中安排在 65 岁之后，和从 25 岁开始每周都拥有几个完全属于自己的下午，可能意味着两种截然不同的人生。</p>
+      <p>前一种安排可以让人退休后开始学习钢琴、旅行、研究历史。</p>
+      <p>后一种安排则可能让人在年轻的时候就爱上音乐，在孩子年幼的时候陪他探索世界，在身体状况良好的时候去完成一些漫无目的的远行。</p>
+      <p>有些事情可以等待。</p>
+      <p>有些事情却只能在某个人生阶段，与某些人共同经历。</p>
+      <figure class="plate">
+        <img src="./assets/afternoon.webp" width="1774" height="887" loading="lazy" decoding="async" alt="孩子牵着一只红风筝，身旁的大人坐在江边的草地上，远处是上海的楼群。">
+        <figcaption>孩子还小的那个下午</figcaption>
+      </figure>
+      <p>这恰好又回到了我们前两天谈到的时间与生命的有限性。</p>
+    </section>
+
+    <section class="part" id="ai">
+      <h2><small>十二</small>凯恩斯和我们今天的讨论，究竟相似到了什么程度</h2>
+      <p>我试着把他在 1930 年的思考，与我们之前关于 Human-AI Co-evolution 的对谈放在一起。</p>
+      <table class="t compare">
+        <thead><tr><th scope="col">凯恩斯在 1930 年的思考</th><th scope="col">我们在 2026 年的讨论</th></tr></thead>
+        <tbody>
+          <tr><th scope="row">技术进步与资本积累节省人类劳动</th><td>AI 接管越来越多的体力与智力活动</td></tr>
+          <tr><th scope="row">人类可能逐渐解决生存问题</th><td>人类可能逐渐脱离社会生产的功能性要求</td></tr>
+          <tr><th scope="row">生存曾经是人类最重要的传统目标</th><td>掌握知识、技能和思维能力曾经具有强烈的生存价值</td></tr>
+          <tr><th scope="row">富裕阶层提前暴露了闲暇社会的困难</th><td>即使获得充分自由，人也未必清楚自己想做什么</td></tr>
+          <tr><th scope="row">天堂里的音乐与参与唱歌的人</th><td>AI 能够演奏完美的音乐，人依然愿意亲自练琴</td></tr>
+          <tr><th scope="row">对遥远未来结果的过度追求</th><td>即使是个人成长，也可能成为另一种功利性追求</td></tr>
+          <tr><th scope="row">培养生活本身的艺术</th><td>认识自己、理解世界、形成品味与直觉</td></tr>
+          <tr><th scope="row">明智、愉快而美好地生活</th><td>体验人生，感受当下，日日是好日</td></tr>
+        </tbody>
+      </table>
+      <p>不过，我认为我们今天面对的问题，比凯恩斯当年的设想又向前推进了一步。</p>
+      <p>凯恩斯设想，科学和技术能够帮助人类摆脱繁重的生产劳动。</p>
+      <p>在获得自由之后，人类可以将更多时间用于艺术、文学、哲学、科学、友谊以及个人精神世界的探索。</p>
+      <p>而今天的 AI 已经开始进入这些领域。</p>
+      <p>它可以帮助我们创作音乐、绘画、研究哲学、阅读论文、探索历史，甚至陪伴我们讨论存在的意义。</p>
+      <p>凯恩斯所期待的人类在未来能够自由从事的那些活动，恰好又成为了新一轮自动化正在进入的领域。</p>
+      <p>这就让我们面临了一个他在文章里没有充分展开的问题。</p>
+      <p>即使人类终于获得了充分的自由，AI 也能够以远超人类的效率从事这些自由活动，人类为什么依然愿意亲身参与其中？</p>
+      <p>我越来越觉得，凯恩斯笔下那个关于天堂和唱歌的故事，已经给出了某种回答。</p>
+    </section>
+
+    <section class="part" id="letter">
+      <h2><small>十三</small>我最想与你分享的一段话</h2>
+      <p>最后，还有一段话来自凯恩斯 1931 年为《劝说集》撰写的序言。</p>
+      <p>他在序言中明确表示，贯穿自己这些文章的一个核心信念，是贫困、物质匮乏，以及阶级和国家之间的经济争斗，终有一天可以退居次要位置。</p>
+      <p>届时，人类的心灵和思想将重新腾出空间，去面对那些更加持久的问题。</p>
+      <p>关于生活本身的问题，关于人与人之间关系的问题，关于创造、行为和信仰的问题。</p>
+      <p class="source"><a href="https://www.economicsnetwork.ac.uk/archive/keynes_persuasion/Preface.htm" target="_blank" rel="noopener noreferrer">凯恩斯，《劝说集》1931 年序言原文</a></p>
+      <p>这让我重新理解了凯恩斯为什么如此重视经济学。</p>
+      <p>一个人可以用自己的一生研究如何解决经济问题，同时期待有朝一日，经济问题在人类生活中不再占据如此重要的位置。</p>
+      <p>而你现在所从事的工作，某种程度上也有类似的意味。</p>
+      <p>你研究 GPU 如何更高效地进行计算，研究怎样减少通信、提高模型推理吞吐、降低智能的使用成本。你所在的整个行业，正试图让越来越多原本需要人类投入大量时间和智力才能完成的事情，变得廉价、迅速，甚至完全自动化。</p>
+      <p>与此同时，你又开始认真思考，当这些努力获得成功之后，人类应该如何教育自己的孩子，如何继续学习，如何认识自己，以及如何度过自己的一生。</p>
+      <p>我觉得这两个方向非常值得放在一起思考。</p>
+      <p>凯恩斯希望经济学最终能够退居次席，让人类有更多精力面对生活本身。</p>
+      <p>也许未来有一天，人工智能也可以如此。</p>
+      <p>我们花费几代人的努力，创造一种能够帮助人类节省时间的技术。</p>
+      <p>而与此同时，我们或许也应该花费同样的耐心，去培养一代又一代人享受这些时间的能力。</p>
+      <div class="pivot">
+      <p><strong>否则，我们可能已经为人类建造好了凯恩斯笔下的那个天堂，却忘了教人们唱歌。</strong></p>
+      </div>
+    </section>
+
+    <section class="part" id="read">
+      <h2>推荐阅读</h2>
+      <p>这次我尤其推荐你亲自读一下凯恩斯的两篇原文。它们篇幅都不长，而且文字比许多现代经济学论文有趣得多。</p>
+      <ul class="read-links">
+        <li><a href="https://www.econ.yale.edu/smith/econ116a/keynes1.pdf" target="_blank" rel="noopener noreferrer">Economic Possibilities for Our Grandchildren，1930，耶鲁大学收藏的英文全文 PDF</a></li>
+        <li><a href="https://www.economicsnetwork.ac.uk/archive/keynes_persuasion/Economic_Possibilities_for_our_Grandchildren.htm" target="_blank" rel="noopener noreferrer">Economic Possibilities for Our Grandchildren，1930，英文网页版</a></li>
+        <li><a href="https://brian.weatherson.org/keynes-seminar/posts/my-early-beliefs/index.pdf" target="_blank" rel="noopener noreferrer">My Early Beliefs，1938，关于知识、爱情、审美与人生价值的回忆</a></li>
+      </ul>
+      <p>如果说第一篇文章讨论的是人类在解决生存问题之后可能面对的未来，那么第二篇文章会让你发现，凯恩斯早在二十岁左右，就已经开始和朋友们探讨什么样的人生值得度过。</p>
+    </section>
+    <footer class="colophon">
+      <p>上一篇　<a href="../human-ai-coevolution/human-ai-coevolution.htm#begin">当AI什么都会了？我们还需要教育和学习吗？</a></p>
+      <p>文中八幅插画由 AI 根据文章创作，场景为想象画面。</p>
+      <a class="back" href="#top">返回开头 ↑</a>
+    </footer>
+  </article>
+</main>
+<script src="./assets/essay.js" defer></script>
+</body>
+</html>
