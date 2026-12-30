@@ -1,6 +1,7 @@
 import { defineConfig } from 'vitepress'
 import { execFileSync } from 'node:child_process'
-import { existsSync, readFileSync, statSync } from 'node:fs'
+import { existsSync, mkdirSync, readFileSync, statSync, writeFileSync } from 'node:fs'
+import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { getThemeSidebarItems } from '../scripts/lib/builtin-themes.mjs'
 
@@ -10,6 +11,7 @@ const projectRoot = fileURLToPath(new URL('../', import.meta.url))
 const giscusEnabled = process.env.VITE_GISCUS_ENABLED !== 'false'
 const giscusRepoId = process.env.VITE_GISCUS_REPO_ID || ''
 const giscusCategoryId = process.env.VITE_GISCUS_CATEGORY_ID || ''
+const docsSiteUrl = (process.env.DOCS_SITE_URL || 'https://notionnext.tangly1024.com').replace(/\/+$/, '')
 
 /**
  * 在线站发布用户教程、开发文档与社区文档。
@@ -105,6 +107,9 @@ export default defineConfig({
   srcExclude,
   cleanUrls: true,
   lastUpdated: true,
+  sitemap: {
+    hostname: docsSiteUrl
+  },
   vite: {
     css: {
       postcss: {
@@ -115,8 +120,59 @@ export default defineConfig({
   ignoreDeadLinks: [/^https?:\/\//],
   head: [
     ['link', { rel: 'icon', href: '/brand/notionnext-logo.png', type: 'image/png' }],
-    ['link', { rel: 'apple-touch-icon', href: '/brand/notionnext-logo.png' }]
+    ['link', { rel: 'apple-touch-icon', href: '/brand/notionnext-logo.png' }],
+    ['link', { rel: 'alternate', type: 'text/plain', title: 'LLM documentation index', href: '/llms.txt' }]
   ],
+  transformHead({ pageData }) {
+    const head: Array<[string, Record<string, string>]> = [
+      ['link', { rel: 'alternate', type: 'text/markdown', title: 'Markdown source', href: `/${pageData.relativePath}` }]
+    ]
+    if (!pageData.isNotFound && pageData.relativePath !== '404.md') {
+      let routePath = `/${pageData.relativePath.replace(/\.md$/, '')}`
+      if (routePath === '/index') {
+        routePath = '/'
+      } else if (routePath.endsWith('/index')) {
+        routePath = routePath.slice(0, -'index'.length)
+      }
+      head.push(['link', { rel: 'canonical', href: `${docsSiteUrl}${routePath}` }])
+    }
+    return head
+  },
+  buildEnd(siteConfig) {
+    const groups = new Map<string, string[]>()
+    const categories: Record<string, string> = {
+      'user-guide': '用户指南',
+      developer: '开发文档',
+      community: '社区',
+      design: '设计',
+      performance: '性能'
+    }
+
+    for (const page of siteConfig.pages) {
+      const sourcePath = join(siteConfig.srcDir, page)
+      const outputPath = join(siteConfig.outDir, page)
+      const content = readFileSync(sourcePath, 'utf8')
+      mkdirSync(dirname(outputPath), { recursive: true })
+      writeFileSync(outputPath, content)
+
+      const group = categories[page.split('/')[0]] || '其他文档'
+      const title = getMarkdownTitle(sourcePath).replace(/[\[\]]/g, '')
+      const entries = groups.get(group) || []
+      entries.push(`- [${title}](/${page})`)
+      groups.set(group, entries)
+    }
+
+    const sections = Array.from(groups, ([group, entries]) =>
+      `## ${group}\n\n${entries.sort().join('\n')}`
+    )
+    writeFileSync(join(siteConfig.outDir, 'llms.txt'),
+      `# NotionNext 使用说明\n\n> NotionNext 部署、配置、主题、开发与社区文档。链接指向本次构建的 Markdown 源文件。\n\n使用说明：先读取 [AI 配置指南](/user-guide/ai-configuration.md)，确认用户站点、版本、部署方式与授权，再查阅对应功能教程并实际验证。手册不提供账户访问权限；不要公开令牌。\n\n${sections.join('\n\n')}\n`)
+    writeFileSync(
+      join(siteConfig.outDir, 'robots.txt'),
+      `User-agent: *\nAllow: /\n\nSitemap: ${docsSiteUrl}/sitemap.xml\n`,
+      'utf8'
+    )
+  },
   transformHtml(html) {
     return html.replace(/rel="preload stylesheet"/g, 'rel="stylesheet"')
   },
@@ -128,6 +184,7 @@ export default defineConfig({
       { text: '开始搭建', link: '/user-guide/start-here', activeMatch: '/user-guide/' },
       { text: '更新日志', link: '/user-guide/changelog/latest', activeMatch: '/user-guide/changelog/' },
       { text: '主题', link: '/user-guide/themes/THEMES_CATALOG', activeMatch: '/user-guide/themes/' },
+      { text: '用户作品', link: '/user-guide/showcase' },
       { text: '参考手册', link: '/user-guide/reference/features', activeMatch: '/user-guide/reference/' },
       { text: '开发文档', link: '/developer/', activeMatch: '/developer/' },
       { text: '维护策略', link: '/DOCUMENTATION_POLICY' },
@@ -147,6 +204,8 @@ export default defineConfig({
           items: [
             { text: '从这里开始', link: '/user-guide/start-here' },
             { text: '介绍', link: '/user-guide/intro' },
+            { text: '用户作品', link: '/user-guide/showcase' },
+            { text: '场景模板', link: '/user-guide/templates' },
             { text: 'Vercel 部署', link: '/user-guide/deploy-vercel' },
             { text: 'Notion 数据库', link: '/user-guide/notion-database' },
             { text: '配置站点', link: '/user-guide/config-site' },
@@ -165,7 +224,7 @@ export default defineConfig({
           ]
         },
         {
-          text: '参考（4.9.x）',
+          text: '参考（4.11.x）',
           items: [
             { text: '全站配置索引', link: '/user-guide/reference/features' },
             { text: 'Notion 4.x', link: '/user-guide/reference/notion-4x' }
@@ -183,6 +242,7 @@ export default defineConfig({
             { text: 'Vercel 重新部署', link: '/user-guide/deploy/vercel-redeploy' },
             { text: 'Vercel 静态导出', link: '/user-guide/deploy/vercel-static' },
             { text: 'Cloudflare 博客静态', link: '/user-guide/deploy/cloudflare-pages' },
+            { text: 'Notion 图片反代', link: '/user-guide/deploy/notion-image-proxy' },
             { text: 'EdgeOne Pages', link: '/user-guide/deploy/edgeone-pages' },
             { text: '构建性能调优', link: '/user-guide/deploy/build-tuning' },
             { text: 'Netlify', link: '/user-guide/deploy/netlify' },
@@ -221,6 +281,7 @@ export default defineConfig({
             { text: '文章封面图', link: '/user-guide/config/notion-next-image-cover' },
             { text: '缓存配置', link: '/user-guide/config/cache-of-notion-next' },
             { text: 'URL 自定义', link: '/user-guide/config/url-customize' },
+            { text: 'PWA 安装入口', link: '/user-guide/config/pwa-install' },
             { text: '站点公告', link: '/user-guide/config/notionnext-notice' },
             { text: '二级菜单', link: '/user-guide/menu-secondary' },
             { text: '网页字体', link: '/user-guide/config/notion-next-web-font' },
@@ -230,6 +291,7 @@ export default defineConfig({
             { text: '自定义属性', link: '/user-guide/config/notion-next-custom-properties' },
             { text: '文章复制权限', link: '/user-guide/config/copy-permission' },
             { text: '文章版权声明', link: '/user-guide/config/article-copyright' },
+            { text: '原创存证', link: '/user-guide/config/originality-proof' },
             { text: '多语言站点', link: '/user-guide/config/notion-next-mulity-languages' },
             { text: '多站点聚合', link: '/user-guide/config/notion-next-site-combine' },
             { text: 'API Base URL', link: '/user-guide/config/notion-next-api_base_url' },
@@ -238,7 +300,7 @@ export default defineConfig({
           ]
         },
         {
-          text: '主题（25）',
+          text: `主题（${themeDocLinks.length}）`,
           collapsed: true,
           items: [
             { text: '主题目录', link: '/user-guide/themes/' },
@@ -316,7 +378,8 @@ export default defineConfig({
           items: [
             { text: 'SEO', link: '/user-guide/operations/seo' },
             { text: '搜索引擎收录', link: '/user-guide/operations/search-engine-index' },
-            { text: '微信公众号', link: '/user-guide/operations/wechat-offical-account' }
+            { text: '微信公众号', link: '/user-guide/operations/wechat-offical-account' },
+            { text: '商业化与 SEO/GEO 实践', link: '/user-guide/operations/commercialization-and-seo' }
           ]
         },
         {
@@ -345,6 +408,7 @@ export default defineConfig({
             { text: '开发文档首页', link: '/developer/' },
             { text: '快速上手', link: '/developer/GETTING_STARTED' },
             { text: '愿景与路线图', link: '/developer/VISION_ROADMAP' },
+            { text: '可持续增长路线图', link: '/developer/GROWTH_ROADMAP.zh-CN' },
             { text: '开放生态长期计划', link: '/developer/LONG_TERM_PLAN' },
             { text: '会员、权限与评论可选集成', link: '/developer/MEMBERSHIP_COMMENTS_ROADMAP' },
             { text: '架构总览', link: '/developer/ARCHITECTURE' },
